@@ -1,16 +1,18 @@
-import { FC, useRef } from "react";
+import { FC, useEffect, useRef } from "react";
 import { ModalRoot, Focusable } from "@decky/ui";
 import { PROJACKTOR_STYLES } from "../../styles";
 import {
   MovieModalProps, MovieHero, TorrentSortBar, TorrentList,
   useMovieModalState, useEpisodeState, useMovieModalGamepad,
 } from "./movie";
+import { useTorrentFavorites } from "./movie/useTorrentFavorites";
 
-export const MovieModal: FC<MovieModalProps> = ({ movie, closeModal, onWatchOnline, onStartMagicBlack }) => {
+export const MovieModal: FC<MovieModalProps> = ({ movie, selectedTorrent, closeModal, onWatchOnline, onStartMagicBlack }) => {
   const torrentsRef = useRef<HTMLDivElement>(null);
   const isTv = movie.media_type === "tv";
 
-  const state = useMovieModalState({ movie, closeModal, onWatchOnline, onStartMagicBlack });
+  const state = useMovieModalState({ movie, selectedTorrent, closeModal, onWatchOnline, onStartMagicBlack });
+  const favorites = useTorrentFavorites(movie);
   const episodes = useEpisodeState({
     movie, title: state.title, currentMediaInfo: state.currentMediaInfo,
     getOrCreateMediaId: state.getOrCreateMediaId, closeModal, onWatchOnline, onStartMagicBlack,
@@ -19,6 +21,10 @@ export const MovieModal: FC<MovieModalProps> = ({ movie, closeModal, onWatchOnli
     torrentsRef, sortedTorrents: state.sortedTorrents, sortMode: state.sortMode,
     setSortMode: state.setSortMode, loading: state.loading, closeModal,
   });
+  const { navigateDownToTorrents } = gamepad;
+  useEffect(() => {
+    if (selectedTorrent) navigateDownToTorrents();
+  }, [selectedTorrent, navigateDownToTorrents]);
 
   return (
     <ModalRoot onCancel={closeModal} closeModal={closeModal} bAllowFullSize={false} bHideCloseIcon={true}>
@@ -50,6 +56,8 @@ export const MovieModal: FC<MovieModalProps> = ({ movie, closeModal, onWatchOnli
             onRetryEpisodes={episodes.fetchEpisodesForTorrent} handleCardGamepad={gamepad.handleCardGamepad}
             handleEpisodeGamepad={gamepad.handleEpisodeGamepad} handleTorrentFocus={gamepad.handleTorrentFocus}
             navigateToCard={gamepad.navigateToCard}
+            navigateUpToWatchlist={gamepad.navigateUpToWatchlist}
+            favoriteMagnets={favorites.saved} onToggleFavorite={favorites.toggle}
           />
         </div>
       </Focusable>

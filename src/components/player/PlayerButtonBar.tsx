@@ -1,6 +1,6 @@
 import { FC, memo, RefObject, useCallback } from "react";
 import { Focusable } from "@decky/ui";
-import { FaPlay, FaPause, FaBackward, FaForward, FaStepForward, FaUndo, FaClosedCaptioning, FaHeadphones } from "react-icons/fa";
+import { FaPlay, FaPause, FaBackward, FaForward, FaStepForward, FaStepBackward, FaUndo, FaClosedCaptioning, FaHeadphones } from "react-icons/fa";
 import { useI18n } from "../../i18n";
 import { getActiveDocument } from "../../runtime/activeDoc";
 
@@ -20,6 +20,7 @@ export interface PlayerButtonBarProps {
   onSeekRelative: (sec: number) => void;
   onSeekTo: (sec: number) => void;
   onPlayNextEpisode?: () => void;
+  onPlayPreviousEpisode?: () => void;
   onToggleSubtitleMenu: () => void;
   onToggleAudioMenu: () => void;
   onBtnFocus?: (el: HTMLElement) => void;
@@ -29,7 +30,7 @@ export const PlayerButtonBar: FC<PlayerButtonBarProps> = memo(({
   isPlaying, currentPlayhead, isFocusDisabled, isAnyMenuOpen,
   playBtnRef, subtitleBtnRef, audioBtnRef, showSubtitleMenu,
   selectedSubtitle, showAudioMenu, hasNextEpisode, onTogglePlay,
-  onSeekRelative, onSeekTo, onPlayNextEpisode, onToggleSubtitleMenu,
+  onSeekRelative, onSeekTo, onPlayNextEpisode, onPlayPreviousEpisode, onToggleSubtitleMenu,
   onToggleAudioMenu, onBtnFocus,
 }) => {
   const { t } = useI18n();
@@ -49,8 +50,27 @@ export const PlayerButtonBar: FC<PlayerButtonBarProps> = memo(({
     (e?.currentTarget as HTMLElement | null)?.classList.remove("gpfocus");
   }, []);
 
+  const renderEpisodeButton = (label: string, Icon: typeof FaStepForward, onPlay?: () => void) => onPlay && (
+    <Focusable
+      tabIndex={isFocusDisabled ? -1 : 0} noFocusRing={isFocusDisabled}
+      className="ds-btn ds-btn--compact ds-btn--icon"
+      role="button"
+      aria-label={label}
+      title={label}
+      onFocus={handleBtnFocus} onBlur={handleBtnBlur}
+      onActivate={(e?: any) => { if (isAnyMenuOpen) return; e?.stopPropagation?.(); onPlay(); }}
+      onClick={(e?: any) => { if (isAnyMenuOpen) return; e?.stopPropagation?.(); onPlay(); }}
+      onTouchStart={(e: any) => e?.stopPropagation?.()}
+      style={{ width: 36, height: 32, opacity: isAnyMenuOpen ? 0.4 : 1 }}
+    >
+      <Icon aria-hidden="true" />
+    </Focusable>
+  );
+
   return (
     <>
+      {renderEpisodeButton(t("previousEpisode"), FaStepBackward, onPlayPreviousEpisode)}
+
       <Focusable
         tabIndex={isFocusDisabled ? -1 : 0} noFocusRing={isFocusDisabled}
         className="ds-btn ds-btn--compact ds-btn--icon"
@@ -90,20 +110,7 @@ export const PlayerButtonBar: FC<PlayerButtonBarProps> = memo(({
         <FaForward />
       </Focusable>
 
-      {hasNextEpisode && onPlayNextEpisode && (
-        <Focusable
-          tabIndex={isFocusDisabled ? -1 : 0} noFocusRing={isFocusDisabled}
-          className="ds-btn ds-btn--compact ds-btn--icon"
-          onFocus={handleBtnFocus} onBlur={handleBtnBlur}
-          onActivate={(e?: any) => { if (isAnyMenuOpen) return; e?.stopPropagation?.(); onPlayNextEpisode(); }}
-          onClick={(e?: any) => { if (isAnyMenuOpen) return; e?.stopPropagation?.(); onPlayNextEpisode(); }}
-          onTouchStart={(e: any) => e?.stopPropagation?.()}
-          style={{ width: 36, height: 32, opacity: isAnyMenuOpen ? 0.4 : 1 }}
-          title={t("nextEpisode")}
-        >
-          <FaStepForward />
-        </Focusable>
-      )}
+      {hasNextEpisode && renderEpisodeButton(t("nextEpisode"), FaStepForward, onPlayNextEpisode)}
 
       {currentPlayhead > 30 && (
         <Focusable

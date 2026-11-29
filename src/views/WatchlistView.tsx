@@ -1,7 +1,7 @@
 import { FC, memo, useEffect, useRef, useState, useCallback } from "react";
 import { Focusable } from "@decky/ui";
-import { FaPlay, FaTrash, FaBookmark } from "react-icons/fa";
-import { MediaItem, WatchlistItem } from "../types";
+import { FaPlay, FaTrash, FaBookmark, FaStar } from "react-icons/fa";
+import { MediaItem, TorrentFavorite, TorrentItem, WatchlistItem } from "../types";
 import { rpcGetWatchlist, rpcRemoveFromWatchlist, getImageUrl } from "../api";
 import { getActiveDocument } from "../runtime/activeDoc";
 import { playNavSound } from "../runtime/navSound";
@@ -10,9 +10,16 @@ import { isModalOpen, isUserInTabs, isPlayerActive } from "../runtime/homeInputB
 import { useGridNavigation, scrollCardHorizontal } from "../hooks/useGridNavigation";
 import { useEnsureFocus } from "../hooks/useEnsureFocus";
 import { useI18n } from "../i18n";
+import { getTorrentFavorites, setTorrentFavorite, subscribeTorrentFavorites } from "../services/torrentFavorites";
+
+type FavoriteItem = WatchlistItem | TorrentFavorite;
+
+function favoriteKey(item: FavoriteItem) {
+  return `${"torrent" in item ? "torrent" : "media"}-${item.id}`;
+}
 
 interface WatchlistViewProps {
-  onSelectMovie: (movie: MediaItem) => void;
+  onSelectMovie: (movie: MediaItem, selectedTorrent?: TorrentItem) => void;
   onNavigateToCatalog?: () => void;
   onNavigateUp?: () => void;
 }
@@ -20,27 +27,33 @@ interface WatchlistViewProps {
 export const WatchlistView: FC<WatchlistViewProps> = memo(({ onSelectMovie, onNavigateToCatalog, onNavigateUp }) => {
   const rootRef = useRef<HTMLDivElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
-  const [items, setItems] = useState<WatchlistItem[]>([]);
+  const [items, setItems] = useState<FavoriteItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const mountedRef = useRef<boolean>(true);
+  const refreshId = useRef(0);
   const { t } = useI18n();
 
   const refreshList = useCallback(async () => {
-    try {
-      const data = await rpcGetWatchlist();
-      if (mountedRef.current && Array.isArray(data)) {
-        setItems(data);
-      }
-    } catch (e) {
-      console.error("WatchlistView refresh error:", e);
-    } finally {
-      if (mountedRef.current) setLoading(false);
-    }
+    const request = ++refreshId.current;
+    const [media, torrents] = await Promise.allSettled([rpcGetWatchlist(), getTorrentFavorites()]);
+    if (!mountedRef.current || request !== refreshId.current) return;
+
+    setItems((previous) => {
+      const mediaItems = media.status === "fulfilled" && Array.isArray(media.value)
+        ? media.value : previous.filter((item) => !("torrent" in item));
+      const torrentItems = torrents.status === "fulfilled" && Array.isArray(torrents.value)
+        ? torrents.value : previous.filter((item) => "torrent" in item);
+      return [...mediaItems, ...torrentItems].sort((a, b) =>
+        (b.created_at || "").localeCompare(a.created_at || "") || (b.id || 0) - (a.id || 0)
+      );
+    });
+    setLoading(false);
   }, []);
 
   useEffect(() => {
     mountedRef.current = true;
     refreshList();
+    const unsubscribe = subscribeTorrentFavorites(refreshList);
     const interval = setInterval(() => {
       if (typeof document === "undefined" || !document.hidden) {
         refreshList();
@@ -48,6 +61,7 @@ export const WatchlistView: FC<WatchlistViewProps> = memo(({ onSelectMovie, onNa
     }, 5000);
     return () => {
       mountedRef.current = false;
+      unsubscribe();
       clearInterval(interval);
     };
   }, [refreshList]);
@@ -95,7 +109,7 @@ export const WatchlistView: FC<WatchlistViewProps> = memo(({ onSelectMovie, onNa
   }, [items, loading]);
 
   const handleRemove = useCallback(
-    async (item: WatchlistItem, e?: any) => {
+    async (item: FavoriteItem, e?: any) => {
       if (e) {
         try {
           e.stopPropagation();
@@ -104,18 +118,21 @@ export const WatchlistView: FC<WatchlistViewProps> = memo(({ onSelectMovie, onNa
       }
       playNavSound();
       try {
-        if (await rpcRemoveFromWatchlist(item.tmdb_id, item.media_type)) {
-          setItems((prev) => prev.filter((i) => i.id !== item.id));
+        if ("torrent" in item) {
+          if (!await setTorrentFavorite(item, false)) throw new Error("Torrent favorite removal failed");
+        } else if (await rpcRemoveFromWatchlist(item.tmdb_id, item.media_type)) {
+          refreshList();
+          setItems((prev) => prev.filter((entry) => favoriteKey(entry) !== favoriteKey(item)));
         }
       } catch (err) {
         console.error("Failed to remove from watchlist:", err);
       }
     },
-    []
+    [refreshList]
   );
 
   const handleCardClick = useCallback(
-    (item: WatchlistItem, e?: any) => {
+    (item: FavoriteItem, e?: any) => {
       if (e) {
         try {
           e.stopPropagation();
@@ -134,7 +151,7 @@ export const WatchlistView: FC<WatchlistViewProps> = memo(({ onSelectMovie, onNa
         overview: item.overview,
         media_type: item.media_type,
       };
-      onSelectMovie(mediaItem);
+      onSelectMovie(mediaItem, "torrent" in item ? item.torrent : undefined);
     },
     [onSelectMovie]
   );
@@ -266,12 +283,14 @@ export const WatchlistView: FC<WatchlistViewProps> = memo(({ onSelectMovie, onNa
           {items.map((item, index) => {
             const posterUrl = item.poster_path ? getImageUrl(item.poster_path) : null;
             const isTv = item.media_type === "tv";
+            const torrent = "torrent" in item ? item.torrent : undefined;
+            const cardTitle = torrent?.title || item.title;
 
             return (
               <div
-                key={item.id}
+                key={favoriteKey(item)}
                 className="projacktor-dl-grid-card"
-                data-item-id={item.id}
+                data-item-id={torrent ? favoriteKey(item) : item.id}
                 data-card-index={index}
               >
                 {/* Постер / Карточка */}
@@ -282,7 +301,7 @@ export const WatchlistView: FC<WatchlistViewProps> = memo(({ onSelectMovie, onNa
                   onClick={() => handleCardClick(item)}
                   onActivate={() => handleCardClick(item)}
                   onFocus={(e: any) => handleCardFocus(item, e.currentTarget?.closest(".projacktor-dl-grid-card"))}
-                  title={item.title}
+                  title={cardTitle}
                 >
                   {posterUrl ? (
                     <img
@@ -303,7 +322,7 @@ export const WatchlistView: FC<WatchlistViewProps> = memo(({ onSelectMovie, onNa
 
                   {/* Бейдж типа медиа */}
                   <div className="projacktor-dl-badge-status queued">
-                    {isTv ? t("seriesBadge") : t("movieBadge")}
+                    {torrent ? <><FaStar aria-hidden /> {t("torrentFavoriteBadge")}</> : isTv ? t("seriesBadge") : t("movieBadge")}
                   </div>
 
                   {/* Рейтинг */}
@@ -316,10 +335,12 @@ export const WatchlistView: FC<WatchlistViewProps> = memo(({ onSelectMovie, onNa
 
                 {/* Название и год */}
                 <div className="projacktor-dl-info">
-                  <div className="projacktor-dl-title" title={item.title}>
-                    {item.title}
+                  <div className="projacktor-dl-title" title={cardTitle}>
+                    {cardTitle}
                   </div>
-                  {item.year ? (
+                  {torrent ? (
+                    <div className="projacktor-dl-year">{[torrent.quality, torrent.size, torrent.tracker].filter(Boolean).join(" · ")}</div>
+                  ) : item.year ? (
                     <div className="projacktor-dl-year">{item.year}</div>
                   ) : null}
                 </div>
@@ -345,7 +366,7 @@ export const WatchlistView: FC<WatchlistViewProps> = memo(({ onSelectMovie, onNa
                     tabIndex={0}
                     onClick={(e: any) => handleRemove(item, e)}
                     onActivate={(e: any) => handleRemove(item, e)}
-                    title={t("removeFromWatchlist")}
+                    title={t(torrent ? "removeTorrentFavorite" : "removeFromWatchlist")}
                   >
                     <FaTrash style={{ fontSize: 9.5 }} />
                   </Focusable>

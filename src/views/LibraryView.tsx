@@ -509,7 +509,9 @@ export const LibraryView: FC<LibraryViewProps> = memo(
             {library.map((item, index) => {
               const isTv = item.media_type === "tv" || (item.files && item.files.length > 1) || (item.total_episodes_count !== undefined && item.total_episodes_count > 1);
               const isError = item.download_status === "error";
-              const isActualDownloading = item.download_status === "downloading" && (!isTv || (item.download_speed || 0) > 0 || (item.download_progress || 0) > 0);
+              const progress = Math.min(100, Math.max(0, item.download_progress || 0));
+              const isDownloadFinished = item.download_status === "completed" || progress >= 99.9;
+              const isActualDownloading = item.download_status === "downloading" && !isDownloadFinished && ((item.download_speed || 0) > 0 || progress < 100);
               const isDownloading = isActualDownloading;
               const isPaused = item.download_status === "paused";
               const hasLocalFiles = !!(item.files && item.files.length > 0);
@@ -525,11 +527,10 @@ export const LibraryView: FC<LibraryViewProps> = memo(
               // 2) Для фильмов: есть реальный физический файл на диске (hasLocalFiles) И статус не error!
               const isCompleted = isTv
                 ? (totalEps > 0 && downloadedEps >= totalEps)
-                : (!isError && hasLocalFiles && (item.download_status === "completed" || (item.download_progress !== undefined && item.download_progress >= 99.9) || hasLocalFiles));
+                : (!isError && hasLocalFiles && (isDownloadFinished || hasLocalFiles));
 
               // Если физический файл есть на диске, фильм или серия ВСЕГДА может быть проигран напрямую!
               const canPlayDirect = hasLocalFiles && !!localFilePath && (!isTv || totalEps <= 1 || downloadedEps >= totalEps);
-              const progress = Math.min(100, Math.max(0, item.download_progress || 0));
 
               const handlePrimaryAction = (e?: any) => {
                 if (e) {
@@ -566,14 +567,15 @@ export const LibraryView: FC<LibraryViewProps> = memo(
                 // "✓ Скачано" пишем ТОЛЬКО когда загружены абсолютно все серии (или фильм целиком)
                 badgeText = t("downloadedBadge");
                 badgeClass = "completed";
-              } else if (isTv && downloadedEps > 0 && !isActualDownloading) {
+              } else if (isTv && (downloadedEps > 0 || hasLocalFiles) && !isActualDownloading) {
                 // Скачана часть серий (например, одна или две) и активной загрузки нет - пишем точное количество серий
+                const count = downloadedEps > 0 ? downloadedEps : (item.files ? item.files.length : 1);
                 const epWord = locale === "en"
-                  ? (downloadedEps === 1 ? "episode" : "episodes")
-                  : (downloadedEps % 10 === 1 && downloadedEps % 100 !== 11 ? "серия" : (downloadedEps % 10 >= 2 && downloadedEps % 10 <= 4 && (downloadedEps % 100 < 10 || downloadedEps % 100 >= 20) ? "серии" : "серий"));
+                  ? (count === 1 ? "episode" : "episodes")
+                  : (count % 10 === 1 && count % 100 !== 11 ? "серия" : (count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 10 || count % 100 >= 20) ? "серии" : "серий"));
                 badgeText = totalEps > 0
-                  ? `${downloadedEps} ${t("episodesOf")} ${totalEps} ${t("episodesPlural")}`
-                  : `${downloadedEps} ${epWord}`;
+                  ? `${count} ${t("episodesOf")} ${totalEps} ${t("episodesPlural")}`
+                  : `${count} ${epWord}`;
                 badgeClass = "queued";
               } else if (isDownloading) {
                 const spd = formatSpeed(item.download_speed || 0);
@@ -582,13 +584,14 @@ export const LibraryView: FC<LibraryViewProps> = memo(
               } else if (isPaused) {
                 badgeText = progress > 0 ? `${t("pausedBadge")} (${progress.toFixed(0)}%)` : t("pausedBadge");
                 badgeClass = "paused";
-              } else if (isTv && downloadedEps > 0) {
+              } else if (isTv && (downloadedEps > 0 || hasLocalFiles)) {
+                const count = downloadedEps > 0 ? downloadedEps : (item.files ? item.files.length : 1);
                 const epWord = locale === "en"
-                  ? (downloadedEps === 1 ? "episode" : "episodes")
-                  : (downloadedEps % 10 === 1 && downloadedEps % 100 !== 11 ? "серия" : (downloadedEps % 10 >= 2 && downloadedEps % 10 <= 4 && (downloadedEps % 100 < 10 || downloadedEps % 100 >= 20) ? "серии" : "серий"));
+                  ? (count === 1 ? "episode" : "episodes")
+                  : (count % 10 === 1 && count % 100 !== 11 ? "серия" : (count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 10 || count % 100 >= 20) ? "серии" : "серий"));
                 badgeText = totalEps > 0
-                  ? `${downloadedEps} ${t("episodesOf")} ${totalEps} ${t("episodesPlural")}`
-                  : `${downloadedEps} ${epWord}`;
+                  ? `${count} ${t("episodesOf")} ${totalEps} ${t("episodesPlural")}`
+                  : `${count} ${epWord}`;
                 badgeClass = "queued";
               }
 
@@ -677,7 +680,9 @@ export const LibraryView: FC<LibraryViewProps> = memo(
                                 : isDownloading || isPaused
                                 ? progress
                                 : totalEps > 0
-                                ? Math.min(100, Math.round((downloadedEps / totalEps) * 100))
+                                ? Math.min(100, Math.round(((downloadedEps || (hasLocalFiles ? 1 : 0)) / totalEps) * 100))
+                                : hasLocalFiles
+                                ? 100
                                 : 0
                             }%`,
                           }}

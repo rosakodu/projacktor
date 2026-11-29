@@ -16,6 +16,57 @@ class WatchlistService:
         finally:
             db.close()
 
+    def get_torrent_favorites(self, tmdb_id: int | None = None, media_type: str = "movie") -> list[dict]:
+        db = get_db()
+        try:
+            query = "SELECT id, media_json, torrent_json, created_at FROM torrent_favorites"
+            if tmdb_id is None:
+                rows = db.execute(query + " ORDER BY id DESC")
+            else:
+                rows = db.execute(
+                    query + " WHERE tmdb_id=? AND media_type=? ORDER BY id DESC", (tmdb_id, media_type)
+                )
+            return [
+                {
+                    **json.loads(row["media_json"]),
+                    "id": row["id"],
+                    "torrent": json.loads(row["torrent_json"]),
+                    "created_at": row["created_at"],
+                }
+                for row in rows
+            ]
+        finally:
+            db.close()
+
+    def set_torrent_favorite(self, data: str, saved: bool) -> bool:
+        body = json.loads(data)
+        tmdb_id = body["tmdb_id"]
+        media_type = body["media_type"]
+        torrent = body["torrent"]
+        magnet = torrent["magnet"]
+        if not tmdb_id or not isinstance(magnet, str) or not magnet.strip():
+            return False
+
+        db = get_db()
+        try:
+            if saved:
+                media = {key: value for key, value in body.items() if key != "torrent"}
+                db.execute("""
+                    INSERT INTO torrent_favorites (tmdb_id, media_type, magnet, media_json, torrent_json)
+                    VALUES (?, ?, ?, ?, ?)
+                    ON CONFLICT(tmdb_id, media_type, magnet) DO UPDATE SET
+                        media_json=excluded.media_json, torrent_json=excluded.torrent_json
+                """, (tmdb_id, media_type, magnet, json.dumps(media), json.dumps(torrent)))
+            else:
+                db.execute(
+                    "DELETE FROM torrent_favorites WHERE tmdb_id=? AND media_type=? AND magnet=?",
+                    (tmdb_id, media_type, magnet),
+                )
+            db.commit()
+            return True
+        finally:
+            db.close()
+
     def add_to_watchlist(self, data) -> dict:
         try:
             body = json.loads(data) if isinstance(data, str) else (data or {})

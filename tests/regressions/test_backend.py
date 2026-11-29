@@ -1,4 +1,5 @@
 import asyncio
+import json
 import sqlite3
 import tempfile
 import unittest
@@ -29,6 +30,32 @@ class BackendRegressionTests(unittest.TestCase):
         db.execute("PRAGMA foreign_keys=ON")
         self.addCleanup(db.close)
         return db
+
+    def test_torrent_favorites_store_and_remove_the_exact_release(self):
+        _execute_schema_and_migrations(self.db_path)
+        watchlist = WatchlistService()
+        movie = {"tmdb_id": 101, "media_type": "movie", "title": "Film"}
+        first = {"title": "Film 1080p", "magnet": "magnet:?xt=urn:btih:" + "1" * 40, "quality": "1080p"}
+        second = {"title": "Film 4K", "magnet": "magnet:?xt=urn:btih:" + "2" * 40, "quality": "4K"}
+        first_entry = json.dumps({**movie, "torrent": first})
+        second_entry = json.dumps({**movie, "torrent": second})
+
+        with patch("py_modules.services.watchlist_service.get_db", self.connect):
+            self.assertTrue(watchlist.set_torrent_favorite(first_entry, True))
+            self.assertTrue(watchlist.set_torrent_favorite(first_entry, True))
+            self.assertTrue(watchlist.set_torrent_favorite(second_entry, True))
+            self.assertFalse(watchlist.is_in_watchlist(101, "movie"))
+            self.assertTrue(watchlist.add_to_watchlist(movie)["success"])
+            self.assertEqual(watchlist.get_torrent_favorites(101, "tv"), [])
+            self.assertEqual(
+                [item["torrent"] for item in watchlist.get_torrent_favorites(101, "movie")],
+                [second, first],
+            )
+            self.assertTrue(watchlist.set_torrent_favorite(first_entry, False))
+            self.assertEqual([item["torrent"] for item in watchlist.get_torrent_favorites()], [second])
+            self.assertTrue(watchlist.is_in_watchlist(101, "movie"))
+            self.assertTrue(watchlist.remove_from_watchlist(101, "movie"))
+            self.assertEqual([item["torrent"] for item in watchlist.get_torrent_favorites()], [second])
 
     def test_legacy_migration_preserves_references_and_separates_media_types(self):
         with self.connect() as db:

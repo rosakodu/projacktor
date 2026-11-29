@@ -24,6 +24,10 @@ export const translations = {
     addToWatchlist: "В избранное",
     inWatchlist: "В избранном",
     removeFromWatchlist: "Удалить из избранного",
+    addTorrentFavorite: "Добавить раздачу в избранное",
+    removeTorrentFavorite: "Удалить раздачу из избранного",
+    torrentFavoriteError: "Не удалось обновить избранные раздачи",
+    torrentFavoriteBadge: "Раздача",
     clearHistory: "Очистить историю",
     delete: "Удалить",
     cancel: "Отмена",
@@ -96,6 +100,8 @@ export const translations = {
     rewind10s: "Перемотка назад (-10с)",
     fastForward10s: "Перемотка вперед (+10с)",
     play: "Воспроизведение",
+    previousEpisode: "Предыдущая серия",
+    previousEpisodeFailed: "Не удалось запустить предыдущую серию",
     nextEpisode: "Следующая серия",
     nextEpisodeOnline: "Онлайн",
     nextEpisodePreparing: "Подготовка серии…",
@@ -151,7 +157,7 @@ export const translations = {
     // Пустые состояния и уведомления
     watchlistEmptyTitle: "В избранном пусто",
     watchlistEmptyDesc:
-      "Добавляйте фильмы, сериалы и мультфильмы кнопкой «В избранное» из каталога или поиска.",
+      "Сохраняйте фильмы и сериалы кнопкой «В избранное», а отдельные раздачи — звёздочкой.",
     historyEmptyTitle: "История просмотров пуста",
     historyEmptyDesc:
       "Здесь будут отображаться фильмы и серии, которые вы начали смотреть онлайн или офлайн.",
@@ -207,6 +213,10 @@ export const translations = {
     addToWatchlist: "Add to Favorites",
     inWatchlist: "In Favorites",
     removeFromWatchlist: "Remove from Favorites",
+    addTorrentFavorite: "Add torrent to Favorites",
+    removeTorrentFavorite: "Remove torrent from Favorites",
+    torrentFavoriteError: "Could not update favorite torrents",
+    torrentFavoriteBadge: "Torrent",
     clearHistory: "Clear History",
     delete: "Delete",
     cancel: "Cancel",
@@ -279,6 +289,8 @@ export const translations = {
     rewind10s: "Rewind (-10s)",
     fastForward10s: "Fast forward (+10s)",
     play: "Play",
+    previousEpisode: "Previous episode",
+    previousEpisodeFailed: "Could not start the previous episode",
     nextEpisode: "Next episode",
     nextEpisodeOnline: "Online",
     nextEpisodePreparing: "Preparing episode…",
@@ -334,7 +346,7 @@ export const translations = {
     // Empty states and notifications
     watchlistEmptyTitle: "Favorites is empty",
     watchlistEmptyDesc:
-      "Add movies, TV shows, and cartoons with «Add to Favorites» button from catalog or search.",
+      "Use Add to Favorites to save movies and shows, or star a specific torrent.",
     historyEmptyTitle: "History is empty",
     historyEmptyDesc:
       "Movies and episodes you watched online or offline will appear here.",

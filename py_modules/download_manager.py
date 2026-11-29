@@ -14,6 +14,7 @@ from .db import CONFIG_DIR, get_db, DB_LOCK, logger
 from .common import get_bin_path, _clean_env, POPULAR_TRACKERS, is_executable_release, write_pid_file, terminate_process
 from .stream import is_header_ready
 from .torrserver import extract_hash_from_magnet
+from .services.aria2_helpers import remove_aria2_control_files
 
 VIDEO_EXTS = {'.mkv', '.mp4', '.avi', '.webm', '.ts', '.mov', '.m4v'}
 
@@ -445,13 +446,16 @@ class DownloadManager:
             
             is_metadata_only = not real_files
             if raw_status == 'complete':
-                if has_followed or is_metadata_only or has_aria2:
+                if has_followed or is_metadata_only:
                     new_status = 'downloading'
                 elif any(
                     os.path.splitext(f['path'])[1].lower() in VIDEO_EXTS and os.path.isfile(f['path'])
                     for f in real_files
-                ):
+                ) or prog >= 99.9 or (total > 0 and completed >= total):
                     new_status = 'completed'
+                    prog = 100.0
+                    down_speed = 0
+                    up_speed = 0
                 else:
                     new_status = 'error'
                     prog = completed = 0
@@ -496,6 +500,11 @@ class DownloadManager:
                     new_status = 'error'
             else:
                 new_status = 'queued'
+
+            if new_status == 'completed':
+                down_speed = 0
+                up_speed = 0
+                prog = 100.0
                 
             cursor.execute("""
                 UPDATE downloads 
@@ -503,8 +512,9 @@ class DownloadManager:
                 WHERE id=?
             """, (new_status, prog, down_speed, up_speed, total, completed, row_id))
             
-            if new_status == 'completed' and not has_followed and not has_aria2 and not is_metadata_only and row['status'] != 'completed':
-                cursor.execute("UPDATE downloads SET completed_at=CURRENT_TIMESTAMP WHERE id=?", (row_id,))
+            if new_status == 'completed' and not has_followed and not is_metadata_only:
+                if row['status'] != 'completed':
+                    cursor.execute("UPDATE downloads SET completed_at=COALESCE(completed_at, CURRENT_TIMESTAMP) WHERE id=?", (row_id,))
                 if row['download_dir'] and row['media_id']:
                     self._scan_and_add_files(cursor, row['media_id'], row['download_dir'])
                 # Удаляем завершенную задачу из сессии aria2c
@@ -513,6 +523,8 @@ class DownloadManager:
                         self._rpc_call("aria2.removeDownloadResult", [gid])
                     except Exception:
                         pass
+                if row['download_dir']:
+                    remove_aria2_control_files(row['download_dir'])
             db.commit()
         
     def _scan_and_add_files(self, cursor, media_id, ddir):

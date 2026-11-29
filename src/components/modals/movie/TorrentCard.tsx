@@ -1,6 +1,6 @@
 import { FC, memo } from "react";
 import { Focusable } from "@decky/ui";
-import { FaPlay, FaDownload, FaList, FaSpinner, FaMoon } from "react-icons/fa";
+import { FaPlay, FaDownload, FaList, FaSpinner, FaMoon, FaStar, FaRegStar } from "react-icons/fa";
 import { TorrentItem, EpisodeItem } from "../../../api";
 import { MarqueeTitle } from "../../MarqueeTitle";
 import { useI18n } from "../../../i18n";
@@ -31,6 +31,9 @@ export interface TorrentCardProps {
   handleCardGamepad: (idx: number, isExpanded: boolean, epCount: number, evt: any) => any;
   handleEpisodeGamepad: (cardIdx: number, epIdx: number, total: number, evt: any) => any;
   navigateToCard: (idx: number, t: "first" | "last") => boolean;
+  isFavorite: boolean;
+  canToggleFavorite: boolean;
+  onToggleFavorite: (torrent: TorrentItem) => void;
 }
 
 export const TorrentCard: FC<TorrentCardProps> = memo(({
@@ -41,11 +44,13 @@ export const TorrentCard: FC<TorrentCardProps> = memo(({
   onDownloadMagicBlack, onWatchEpisode, onDownloadEpisode,
   onDownloadEpisodeMagicBlack, onRetryEpisodes, handleCardGamepad,
   handleEpisodeGamepad, navigateToCard,
+  isFavorite, canToggleFavorite, onToggleFavorite,
 }) => {
   const { t } = useI18n();
   const tId = torrent.id || torrent.magnet;
   const primaryTracker = torrent.tracker ? torrent.tracker.split(",")[0].trim() : "";
   const isScreener = torrent.quality && (torrent.quality.startsWith("TS") || torrent.quality.startsWith("CAM") || torrent.quality.startsWith("TC"));
+  const favoriteLabel = t(isFavorite ? "removeTorrentFavorite" : "addTorrentFavorite");
 
   return (
     <div
@@ -119,6 +124,21 @@ export const TorrentCard: FC<TorrentCardProps> = memo(({
             title={t("downloadSleepMagicBlack")}
           >
             <FaMoon style={{ fontSize: 11 }} />
+          </Focusable>
+
+          <Focusable
+            className="projacktor-icon-btn projacktor-torrent-favorite-btn"
+            role="button"
+            tabIndex={0}
+            noFocusRing
+            aria-label={favoriteLabel}
+            aria-pressed={isFavorite}
+            aria-disabled={!canToggleFavorite}
+            title={favoriteLabel}
+            onActivate={() => { if (canToggleFavorite) onToggleFavorite(torrent); }}
+            onClick={() => { if (canToggleFavorite) onToggleFavorite(torrent); }}
+          >
+            {isFavorite ? <FaStar /> : <FaRegStar />}
           </Focusable>
         </Focusable>
       </div>

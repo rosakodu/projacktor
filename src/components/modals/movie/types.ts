@@ -1,10 +1,11 @@
 import { RefObject } from "react";
-import { MediaItem, PlayerMediaInfo, PlaylistItem } from "../../../api";
+import { MediaItem, PlayerMediaInfo, PlaylistItem, TorrentItem } from "../../../api";
 
 export type TorrentSortMode = "seeds" | "newest" | "oldest";
 
 export interface MovieModalProps {
   movie: MediaItem;
+  selectedTorrent?: TorrentItem;
   closeModal?: () => void;
   onWatchOnline?: (
     filePath: string,

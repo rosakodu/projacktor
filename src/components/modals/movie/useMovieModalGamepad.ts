@@ -87,7 +87,11 @@ export function useMovieModalGamepad({
     return false;
   }, [focusEl, torrentsRef]);
 
-  const navigateDownToTorrents = useCallback(() => { navigateToCard(0, "first"); }, [navigateToCard]);
+  const navigateDownToTorrents = useCallback(() => {
+    if (navigateToCard(0, "first")) return;
+    const closeButton = torrentsRef.current?.querySelector<HTMLElement>(".projacktor-torrents-close-btn");
+    if (closeButton) focusEl(closeButton);
+  }, [navigateToCard, focusEl, torrentsRef]);
 
   const navigateUpToWatchlist = useCallback(() => {
     const doc = getActiveDocument(torrentsRef.current) || document;

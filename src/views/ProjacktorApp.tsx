@@ -1,7 +1,8 @@
 import { FC, useState, useCallback, useEffect, useRef, useMemo, useSyncExternalStore } from "react";
+import { toaster } from "@decky/api";
 import { Navigation, Focusable, showModal, GamepadButton } from "@decky/ui";
 import { PROJACKTOR_STYLES } from "../styles";
-import { MediaItem, PlayerMediaInfo, PlaylistItem } from "../types";
+import { MediaItem, PlayerMediaInfo, PlaylistItem, TorrentItem } from "../types";
 import { Header, TabBar, MovieModal, PlayerModal, HeroBackdrop } from "../components";
 import { setBackdropMovie } from "../runtime/backdropBus";
 import { CatalogView } from "./CatalogView";
@@ -119,7 +120,7 @@ export const ProjacktorApp: FC = () => {
 
   const playerConfigRef = useRef(playerConfig);
   playerConfigRef.current = playerConfig;
-  const nextEpisodePendingRef = useRef(false);
+  const episodeSwitchPendingRef = useRef(false);
 
   useEffect(() => {
     if (!isPlayerOpen) return;
@@ -212,11 +213,13 @@ export const ProjacktorApp: FC = () => {
   const currentEpisodeIndex = playerConfig?.playlist?.findIndex((episode) => episode.filePath === playerConfig.filePath) ?? -1;
   const nextEpisode = currentEpisodeIndex >= 0 ? playerConfig?.playlist?.[currentEpisodeIndex + 1] : undefined;
 
-  const handlePlayNext = useCallback(async () => {
-    if (!playerConfig?.playlist || !nextEpisode || nextEpisodePendingRef.current) return false;
-    nextEpisodePendingRef.current = true;
+  const previousEpisode = currentEpisodeIndex > 0 ? playerConfig?.playlist?.[currentEpisodeIndex - 1] : undefined;
+
+  const playPlaylistEpisode = useCallback(async (episode: PlaylistItem | undefined) => {
+    if (!playerConfig?.playlist || !episode || episodeSwitchPendingRef.current) return false;
+    episodeSwitchPendingRef.current = true;
     try {
-      const source = await preparePlaylistEpisode(nextEpisode);
+      const source = await preparePlaylistEpisode(episode);
       if (!source) return false;
       if (playerConfigRef.current !== playerConfig) {
         if (source.torrentHash && source.torrentHash !== playerConfigRef.current?.torrentHash) {
@@ -224,26 +227,40 @@ export const ProjacktorApp: FC = () => {
         }
         return false;
       }
-      const playlist = playerConfig.playlist.map((entry) =>
-        entry === nextEpisode ? { ...entry, filePath: source.filePath } : entry,
-      );
+      const playlist = playerConfig.playlist.map((entry, index) => {
+        if (entry === episode) return { ...entry, filePath: source.filePath };
+        if (index === currentEpisodeIndex && playerConfig.isOnline) return { ...entry, filePath: undefined };
+        return entry;
+      });
       if (source.mediaInfo?.mediaId) lastPlayedMediaIdRef.current = source.mediaInfo.mediaId;
       if (playerConfig.torrentHash && playerConfig.torrentHash !== source.torrentHash) {
         rpcDropStream(playerConfig.torrentHash).catch(() => {});
       }
-      const config = { ...source, title: nextEpisode.title, initialTime: 0, playlist };
+      const config = { ...source, title: episode.title, initialTime: 0, playlist };
       playerConfigRef.current = config;
       setPlayerConfig(config);
       return true;
     } finally {
-      nextEpisodePendingRef.current = false;
+      episodeSwitchPendingRef.current = false;
     }
-  }, [playerConfig, nextEpisode]);
+  }, [playerConfig, currentEpisodeIndex]);
+
+  const handlePlayNext = useCallback(() => playPlaylistEpisode(nextEpisode), [playPlaylistEpisode, nextEpisode]);
+
+  const handlePlayPrevious = useCallback(async () => {
+    if (episodeSwitchPendingRef.current) return;
+    try {
+      if (await playPlaylistEpisode(previousEpisode)) return;
+    } catch (error) {
+      console.error("Failed to play previous episode:", error);
+    }
+    toaster.toast({ title: t("previousEpisode"), body: t("previousEpisodeFailed") });
+  }, [playPlaylistEpisode, previousEpisode, t]);
 
   const ensureContentFocusRef = useRef<(force?: boolean) => boolean>(() => false);
 
   const handleOpenMovie = useCallback(
-    (movie: MediaItem) => {
+    (movie: MediaItem, selectedTorrent?: TorrentItem) => {
       let modalInstance: any = null;
       const prevDoc = getActiveDocument(rootRef.current);
       const prevActiveEl = prevDoc?.activeElement as HTMLElement | null;
@@ -288,6 +305,7 @@ export const ProjacktorApp: FC = () => {
       modalInstance = showModal(
         <MovieModal
           movie={movie}
+          selectedTorrent={selectedTorrent}
           closeModal={() => close(true)}
           onWatchOnline={onWatchOnline}
           onStartMagicBlack={onStartMagicBlack}
@@ -840,6 +858,7 @@ export const ProjacktorApp: FC = () => {
           closeModal={closePlayer}
           nextEpisode={nextEpisode}
           onPlayNext={handlePlayNext}
+          onPlayPrevious={previousEpisode ? handlePlayPrevious : undefined}
         />
       )}
     </Focusable>

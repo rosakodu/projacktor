@@ -134,6 +134,17 @@ def _execute_schema_and_migrations(db_path: str):
         );
         CREATE INDEX IF NOT EXISTS idx_watchlist_tmdb_id ON watchlist(tmdb_id);
 
+        CREATE TABLE IF NOT EXISTS torrent_favorites (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tmdb_id INTEGER NOT NULL,
+            media_type TEXT NOT NULL CHECK(media_type IN ('movie', 'tv')),
+            magnet TEXT NOT NULL,
+            media_json TEXT NOT NULL,
+            torrent_json TEXT NOT NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE (tmdb_id, media_type, magnet)
+        );
+
         CREATE TABLE IF NOT EXISTS watch_history (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             media_id INTEGER,

@@ -42,6 +42,7 @@ export interface PlayerControlsProps {
   onChangeVolume?: (delta: number) => void;
   hasNextEpisode?: boolean;
   onPlayNextEpisode?: () => void;
+  onPlayPreviousEpisode?: () => void;
   onBtnFocus?: (el: HTMLElement) => void;
 }
 
@@ -53,7 +54,7 @@ export const PlayerControls: FC<PlayerControlsProps> = ({
   onToggleSubtitleMenu, onSelectSubtitle, onHoverSubItem,
   showAudioMenu, audioTracks, selectedAudio, activeAudioMenuIdx,
   onToggleAudioMenu, onSelectAudio, onHoverAudioItem,
-  onChangeVolume, hasNextEpisode, onPlayNextEpisode, onBtnFocus,
+  onChangeVolume, hasNextEpisode, onPlayNextEpisode, onPlayPreviousEpisode, onBtnFocus,
 }) => {
   const { t } = useI18n();
   const isAnyMenuOpen = showAudioMenu || showSubtitleMenu;
@@ -131,6 +132,7 @@ export const PlayerControls: FC<PlayerControlsProps> = ({
             audioBtnRef={audioBtnRef} showSubtitleMenu={showSubtitleMenu} selectedSubtitle={selectedSubtitle}
             showAudioMenu={showAudioMenu} hasNextEpisode={hasNextEpisode} onTogglePlay={onTogglePlay}
             onSeekRelative={onSeekRelative} onSeekTo={onSeekTo} onPlayNextEpisode={onPlayNextEpisode}
+            onPlayPreviousEpisode={onPlayPreviousEpisode}
             onToggleSubtitleMenu={onToggleSubtitleMenu} onToggleAudioMenu={onToggleAudioMenu} onBtnFocus={onBtnFocus}
           />
         </Focusable>

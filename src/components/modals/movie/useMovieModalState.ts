@@ -10,10 +10,10 @@ import { TorrentSortMode, MovieModalProps } from "./types";
 import { sortTorrentsByMode } from "./movieSortUtils";
 import { prepareMediaEntry } from "./movieMediaActions";
 
-export function useMovieModalState({ movie, closeModal, onWatchOnline, onStartMagicBlack }: MovieModalProps) {
+export function useMovieModalState({ movie, selectedTorrent, closeModal, onWatchOnline, onStartMagicBlack }: MovieModalProps) {
   const { t } = useI18n();
-  const [torrents, setTorrents] = useState<TorrentItem[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [torrents, setTorrents] = useState<TorrentItem[]>(() => selectedTorrent ? [selectedTorrent] : []);
+  const [loading, setLoading] = useState(!selectedTorrent);
   const [streamingTorrentId, setStreamingTorrentId] = useState<string | null>(null);
   const [downloadingTorrentId, setDownloadingTorrentId] = useState<string | null>(null);
   const [focusedTorrentId, setFocusedTorrentId] = useState<string | null>(null);
@@ -81,6 +81,7 @@ export function useMovieModalState({ movie, closeModal, onWatchOnline, onStartMa
   }, [watchlistLoading, movie, inWatchlist, title, origTitle, year]);
 
   useEffect(() => {
+    if (selectedTorrent) return;
     let active = true;
     setLoading(true);
     searchTorrents(title, year, movie.media_type || "movie", origTitle).then((results) => {
@@ -94,7 +95,7 @@ export function useMovieModalState({ movie, closeModal, onWatchOnline, onStartMa
       }
     }).catch(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [title, year, movie.media_type, origTitle]);
+  }, [title, year, movie.media_type, origTitle, selectedTorrent]);
 
   const sortedTorrents = useMemo(() => sortTorrentsByMode(torrents, sortMode), [torrents, sortMode]);
 

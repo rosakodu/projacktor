@@ -493,16 +493,23 @@ class LibraryService:
                 if d.get('media_type') != 'tv':
                     ddir = d.get('effective_download_dir') or d.get('download_dir') or ''
                     has_active_aria2 = self._has_active_aria2_in_dir(ddir)
+                    prog = d.get('download_progress') or 0.0
+                    spd = d.get('download_speed') or 0
 
                     if d.get('download_status') == 'error':
                         if not valid_files:
                             d['download_progress'] = 0.0
+                    elif valid_files and (prog >= 99.9 or spd == 0):
+                        d['download_status'] = 'completed'
+                        d['download_progress'] = 100.0
+                        d['download_speed'] = 0
                     elif has_active_aria2 or d.get('download_status') in ('downloading', 'queued', 'paused'):
                         if has_active_aria2 and d.get('download_status') not in ('downloading', 'paused'):
                             d['download_status'] = 'downloading'
                     elif valid_files and not has_active_aria2:
                         d['download_status'] = 'completed'
                         d['download_progress'] = 100.0
+                        d['download_speed'] = 0
                     elif d.get('download_status') == 'completed' and not valid_files:
                         d['download_status'] = 'error' if d.get('error_message') else 'catalog'
                         d['download_progress'] = 0.0
@@ -511,26 +518,34 @@ class LibraryService:
                 if d.get('media_type') == 'tv':
                     ddir = d.get('effective_download_dir') or d.get('download_dir') or ''
                     has_active_aria2 = self._has_active_aria2_in_dir(ddir)
+                    prog = d.get('download_progress') or 0.0
+                    spd = d.get('download_speed') or 0
 
-                    if d.get('download_status') == 'downloading' and (d.get('download_speed') or 0) == 0 and not has_active_aria2:
+                    if d.get('download_status') == 'downloading' and (spd == 0 or prog >= 99.9) and (prog >= 99.9 or not has_active_aria2):
                         if total_eps > 0 and len(valid_files) >= total_eps:
                             d['download_status'] = 'completed'
                             d['download_progress'] = 100.0
+                            d['download_speed'] = 0
                         elif len(valid_files) > 0:
                             d['download_status'] = 'in_library'
-                            d['download_progress'] = round((len(valid_files) / total_eps) * 100, 1) if total_eps > 0 else 0
+                            d['download_progress'] = 100.0 if prog >= 99.9 else (round((len(valid_files) / total_eps) * 100, 1) if total_eps > 0 else 100.0)
+                            d['download_speed'] = 0
                         else:
                             d['download_status'] = 'paused'
+                            d['download_speed'] = 0
                         if d.get('download_id'):
                             try:
-                                db.execute("UPDATE downloads SET status='paused', download_speed=0 WHERE id=?", (d['download_id'],))
+                                new_db_status = 'completed' if (prog >= 99.9 or len(valid_files) > 0) else 'paused'
+                                db.execute("UPDATE downloads SET status=?, download_speed=0, upload_speed=0 WHERE id=?", (new_db_status, d['download_id']))
                                 db.commit()
                             except Exception:
                                 pass
                     elif total_eps > 0 and len(valid_files) >= total_eps:
                         d['download_status'] = 'completed'
+                        d['download_speed'] = 0
                     elif total_eps > 0 and len(valid_files) < total_eps and d.get('download_status') == 'completed':
                         d['download_status'] = 'in_library'
+                        d['download_speed'] = 0
 
                 result.append(d)
             return result

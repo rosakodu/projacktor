@@ -3,12 +3,14 @@ import { Focusable, Spinner } from "@decky/ui";
 import { TorrentItem, EpisodeItem, isTvRelease } from "../../../api";
 import { useI18n } from "../../../i18n";
 import { TorrentCard } from "./TorrentCard";
+import { isEvtUp } from "./gamepadHelpers";
 
 export interface TorrentListProps {
   torrentsRef: RefObject<HTMLDivElement | null>;
   loading: boolean;
   sortedTorrents: TorrentItem[];
   closeModal?: () => void;
+  navigateUpToWatchlist: () => void;
   isTv: boolean;
   focusedTorrentId: string | null;
   expandedTorrentId: string | null;
@@ -31,15 +33,18 @@ export interface TorrentListProps {
   handleEpisodeGamepad: (cardIdx: number, epIdx: number, total: number, evt: any) => any;
   handleTorrentFocus: (e: FocusEvent) => void;
   navigateToCard: (idx: number, t: "first" | "last") => boolean;
+  favoriteMagnets: ReadonlySet<string> | null;
+  onToggleFavorite: (torrent: TorrentItem) => void;
 }
 
 export const TorrentList: FC<TorrentListProps> = memo(({
-  torrentsRef, loading, sortedTorrents, closeModal, isTv,
+  torrentsRef, loading, sortedTorrents, closeModal, navigateUpToWatchlist, isTv,
   focusedTorrentId, expandedTorrentId, streamingTorrentId, downloadingTorrentId,
   episodesMap, loadingEpisodesMap, streamingEpIdx, downloadingEpIdx,
   onFocusCard, onToggleEpisodes, onWatchOnlineMovie, onDownloadTorrent,
   onDownloadMagicBlack, onWatchEpisode, onDownloadEpisode, onDownloadEpisodeMagicBlack,
   onRetryEpisodes, handleCardGamepad, handleEpisodeGamepad, handleTorrentFocus, navigateToCard,
+  favoriteMagnets, onToggleFavorite,
 }) => {
   const { t } = useI18n();
 
@@ -62,7 +67,26 @@ export const TorrentList: FC<TorrentListProps> = memo(({
             <div style={{ color: "rgba(255, 255, 255, 0.6)" }}>{t("noTorrentsDesc")}</div>
           </div>
           {closeModal && (
-            <Focusable className="ds-btn ds-btn--primary" onClick={closeModal} onActivate={closeModal} style={{ padding: "6px 20px", fontSize: 12 }}>
+            <Focusable
+              className="ds-btn ds-btn--primary projacktor-torrents-close-btn"
+              tabIndex={0}
+              onClick={closeModal}
+              onActivate={closeModal}
+              onGamepadDirection={(evt) => {
+                if (!isEvtUp(evt)) return;
+                evt.preventDefault();
+                evt.stopPropagation();
+                navigateUpToWatchlist();
+                return false;
+              }}
+              onKeyDown={(evt) => {
+                if (evt.key !== "ArrowUp") return;
+                evt.preventDefault();
+                evt.stopPropagation();
+                navigateUpToWatchlist();
+              }}
+              style={{ padding: "6px 20px", fontSize: 12 }}
+            >
               {t("close")}
             </Focusable>
           )}
@@ -98,6 +122,9 @@ export const TorrentList: FC<TorrentListProps> = memo(({
                 handleCardGamepad={handleCardGamepad}
                 handleEpisodeGamepad={handleEpisodeGamepad}
                 navigateToCard={navigateToCard}
+                isFavorite={favoriteMagnets?.has(tor.magnet) ?? false}
+                canToggleFavorite={favoriteMagnets !== null && !!tor.magnet}
+                onToggleFavorite={onToggleFavorite}
               />
             );
           })}

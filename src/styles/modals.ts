@@ -386,6 +386,14 @@ div:has(> .projacktor-modal-root) {
   transform: none !important;
 }
 
+.projacktor-torrent-favorite-btn[aria-pressed="true"] {
+  color: #f6bc37 !important;
+}
+
+.projacktor-torrent-favorite-btn[aria-disabled="true"] {
+  opacity: 0.5;
+}
+
 .projacktor-icon-btn--primary {
   color: var(--ds-accent) !important;
 }

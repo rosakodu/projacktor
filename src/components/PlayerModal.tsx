@@ -22,6 +22,7 @@ export interface PlayerModalProps {
   closeModal?: () => void;
   nextEpisode?: PlaylistItem;
   onPlayNext?: () => Promise<boolean>;
+  onPlayPrevious?: () => void;
 }
 
 export const PlayerModal: FC<PlayerModalProps> = (props) => {
@@ -115,7 +116,8 @@ export const PlayerModal: FC<PlayerModalProps> = (props) => {
           onToggleAudioMenu={nav.toggleAudioMenu} onSelectAudio={media.selectAudioTrack}
           onHoverAudioItem={(idx) => { nav.setActiveAudioMenuIdx(idx); nav.activeAudioMenuIdxRef.current = idx; }}
           onChangeVolume={nav.changeVolume} hasNextEpisode={!!props.nextEpisode}
-          onPlayNextEpisode={playNextEpisode} onBtnFocus={(el) => { nav.lastFocusedBtnRef.current = el; }}
+          onPlayPreviousEpisode={props.onPlayPrevious} onPlayNextEpisode={playNextEpisode}
+          onBtnFocus={(el) => { nav.lastFocusedBtnRef.current = el; }}
         />
       )}
     </Focusable>

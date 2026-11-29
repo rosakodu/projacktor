@@ -233,6 +233,12 @@ class Plugin:
     async def get_watchlist(self):
         return self.context.watchlist.get_watchlist()
 
+    async def get_torrent_favorites(self, tmdb_id: int | None = None, media_type: str = "movie"):
+        return self.context.watchlist.get_torrent_favorites(tmdb_id, media_type)
+
+    async def set_torrent_favorite(self, data: str, saved: bool):
+        return self.context.watchlist.set_torrent_favorite(data, saved)
+
     async def add_to_watchlist(self, data: str):
         return self.context.watchlist.add_to_watchlist(data)
 

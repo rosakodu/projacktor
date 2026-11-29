@@ -108,6 +108,10 @@ export interface WatchlistItem {
   created_at?: string;
 }
 
+export interface TorrentFavorite extends WatchlistItem {
+  torrent: TorrentItem;
+}
+
 export interface WatchHistoryItem {
   id: number;
   media_id?: number;
