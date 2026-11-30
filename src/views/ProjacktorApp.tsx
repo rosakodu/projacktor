@@ -18,13 +18,15 @@ import { playNavSound } from "../runtime/navSound";
 import { triggerHaptic } from "../runtime/haptics";
 import { getActiveDocument } from "../runtime/activeDoc";
 import { useI18n, initI18n } from "../i18n";
-import { API_BASE, rpcDropStream, rpcGetEpisodes, rpcResumeAllDownloads } from "../api";
+import { API_BASE, rpcDropStream, rpcGetEpisodes, rpcResumeAllDownloads, rpcGetSettings, rpcSaveSettings, rpcCheckJacred } from "../api";
 import { buildEpisodePlaylist, preparePlaylistEpisode } from "../services/episodePlaylist";
 import { getCatalogCacheScope } from "../api/cache";
 import { subscribeLocale } from "../i18n/state";
 import { initUserSettings, subscribeUserSettings } from "../runtime/userSettings";
 import { useIdlePause, useInputMode } from "../hooks";
 import { beginFocusGuard } from "../runtime/focusGuard";
+
+const PARSER_URL_STORAGE_KEY = "projacktor_jacred_url";
 
 const TAB_IDS = [
   "home",
@@ -63,9 +65,13 @@ export const ProjacktorApp: FC = () => {
   const fallbackRef = useRef<HTMLDivElement>(null);
   const lastTabSwitchAtRef = useRef<number>(0);
   const lastPlayerCloseTimeRef = useRef<number>(0);
-  const [activeTab, setActiveTab] = useState<string>("home");
+  const [selectedTab, setActiveTab] = useState<string>("home");
   const [searchHasResults, setSearchHasResults] = useState<boolean>(false);
-  const [ready, setReady] = useState(false);
+  const [uiReady, setUiReady] = useState(false);
+  const [parser, setParser] = useState<{ url: string; connected: boolean } | null>(null);
+  const sectionsLocked = !parser?.connected;
+  const activeTab = sectionsLocked ? "settings" : selectedTab;
+  const ready = uiReady && parser !== null;
   const [isPlayerOpen, setIsPlayerOpen] = useState<boolean>(false);
   const [playerConfig, setPlayerConfig] = useState<PlayerConfig | null>(null);
   const { t } = useI18n();
@@ -75,6 +81,50 @@ export const ProjacktorApp: FC = () => {
     initI18n();
     initUserSettings();
   }, []);
+
+  const handleParserSaved = useCallback((url: string) => {
+    setParser({ url, connected: true });
+    try {
+      localStorage.setItem(PARSER_URL_STORAGE_KEY, url);
+    } catch {}
+  }, []);
+
+  const handleSettingsParserSaved = useCallback((url: string) => {
+    if (sectionsLocked) setActiveTab("settings");
+    handleParserSaved(url);
+  }, [handleParserSaved, sectionsLocked]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let url = "";
+    const timeout = setTimeout(() => {
+      cancelled = true;
+      setParser({ url, connected: false });
+    }, 10000);
+
+    const loadParserUrl = async () => {
+      try {
+        const settings = await rpcGetSettings();
+        if (cancelled) return;
+        const savedUrl = typeof settings?.jacred_url === "string" ? settings.jacred_url.trim() : "";
+        // Older versions also kept a copy in the frontend.
+        url = savedUrl || localStorage.getItem(PARSER_URL_STORAGE_KEY)?.trim() || "";
+        if (!url || !await rpcCheckJacred(url) || cancelled) return;
+        if (!savedUrl && !await rpcSaveSettings(JSON.stringify({ jacred_url: url }))) return;
+        if (!cancelled) handleParserSaved(url);
+      } catch {
+        // Settings remain available when the backend cannot be reached.
+      } finally {
+        clearTimeout(timeout);
+        if (!cancelled) setParser((current) => current ?? { url, connected: false });
+      }
+    };
+    void loadParserUrl();
+    return () => {
+      cancelled = true;
+      clearTimeout(timeout);
+    };
+  }, [handleParserSaved]);
 
   const inputMode = useInputMode();
 
@@ -101,7 +151,7 @@ export const ProjacktorApp: FC = () => {
 
   // Задержка перед показом UI — даём время на применение <style> и первый рендер
   useEffect(() => {
-    const timer = setTimeout(() => setReady(true), 200);
+    const timer = setTimeout(() => setUiReady(true), 200);
     return () => clearTimeout(timer);
   }, []);
 
@@ -346,6 +396,7 @@ export const ProjacktorApp: FC = () => {
   }, []);
 
   const prevTab = useCallback(() => {
+    if (sectionsLocked) return;
     const now = Date.now();
     if (now - lastTabSwitchAtRef.current < 180) return;
     lastTabSwitchAtRef.current = now;
@@ -357,9 +408,10 @@ export const ProjacktorApp: FC = () => {
       const prevIdx = idx > 0 ? idx - 1 : TAB_IDS.length - 1;
       return TAB_IDS[prevIdx];
     });
-  }, [holdFocusOnFallback]);
+  }, [holdFocusOnFallback, sectionsLocked]);
 
   const nextTab = useCallback(() => {
+    if (sectionsLocked) return;
     const now = Date.now();
     if (now - lastTabSwitchAtRef.current < 180) return;
     lastTabSwitchAtRef.current = now;
@@ -371,12 +423,13 @@ export const ProjacktorApp: FC = () => {
       const nextIdx = idx < TAB_IDS.length - 1 ? idx + 1 : 0;
       return TAB_IDS[nextIdx];
     });
-  }, [holdFocusOnFallback]);
+  }, [holdFocusOnFallback, sectionsLocked]);
 
   const handleSelectTab = useCallback((tabId: string) => {
+    if (sectionsLocked && tabId !== "settings") return;
     holdFocusOnFallback();
     setActiveTab(tabId);
-  }, [holdFocusOnFallback]);
+  }, [holdFocusOnFallback, sectionsLocked]);
 
   const focusActiveTab = useCallback(() => {
     // Вкладки переключаются глобально через L1/R1.
@@ -778,6 +831,7 @@ export const ProjacktorApp: FC = () => {
           <TabBar
             tabs={tabsConfig}
             activeTab={activeTab}
+            sectionsLocked={sectionsLocked}
             onSelectTab={handleSelectTab}
             onPrevTab={prevTab}
             onNextTab={nextTab}
@@ -841,7 +895,12 @@ export const ProjacktorApp: FC = () => {
           />
         )}
         {activeTab === "settings" && (
-          <SettingsView onNavigateUp={focusActiveTab} />
+          <SettingsView
+            parserUrl={parser?.url ?? ""}
+            parserConnected={!sectionsLocked}
+            onParserSaved={handleSettingsParserSaved}
+            onNavigateUp={focusActiveTab}
+          />
         )}
       </Focusable>
 

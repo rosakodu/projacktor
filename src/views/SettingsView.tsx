@@ -24,31 +24,25 @@ import { playNavSound } from "../runtime/navSound";
 import { RawButton, subscribeControllerInput } from "../runtime/controllerInput";
 import { isModalOpen, isPlayerActive } from "../runtime/homeInputBus";
 
-// Модульный кэш статуса и URL, чтобы при переключении между вкладками статус не сбрасывался и не мигал красным
-let cachedJacredUrl: string | null = null;
-let cachedJacredOk: boolean | null = null;
+// Сохраняем статус подключения при переключении вкладок.
 let cachedTorrServerOk: boolean | null = null;
 let cachedTorrServerPort: number = 8095;
 
-const LOCAL_STORAGE_JACRED_KEY = "projacktor_jacred_url";
-
 interface SettingsViewProps {
+  parserUrl: string;
+  parserConnected: boolean;
+  onParserSaved: (url: string) => void;
   onNavigateUp?: () => void;
 }
 
-export const SettingsView: FC<SettingsViewProps> = memo(({ onNavigateUp }) => {
+export const SettingsView: FC<SettingsViewProps> = memo(({ parserUrl, parserConnected, onParserSaved, onNavigateUp }) => {
   const rootRef = useRef<HTMLDivElement>(null);
   const clearCacheBtnRef = useRef<HTMLDivElement>(null);
   const { t } = useI18n();
-  const [jacredUrl, setJacredUrl] = useState<string>(() => {
-    if (cachedJacredUrl) return cachedJacredUrl;
-    try {
-      const local = localStorage.getItem(LOCAL_STORAGE_JACRED_KEY);
-      if (local && local.trim()) return local.trim();
-    } catch {}
-    return "";
-  });
-  const [jacredOk, setJacredOk] = useState<boolean | null>(() => cachedJacredOk);
+  const [jacredUrl, setJacredUrl] = useState(parserUrl);
+  const [parserError, setParserError] = useState<"parserSaveError" | "parserConnectionError" | null>(null);
+  const parserSavingRef = useRef(false);
+  const [jacredOk, setJacredOk] = useState(parserConnected);
   const [torrServerOk, setTorrServerOk] = useState<boolean | null>(() => cachedTorrServerOk);
   const [torrServerPort, setTorrServerPort] = useState<number>(() => cachedTorrServerPort);
   const [downloadPath, setDownloadPath] = useState<string>("");
@@ -80,24 +74,6 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ onNavigateUp }) => {
     rpcGetSettings()
       .then((sett) => {
         if (!isMounted) return;
-        let url = sett && sett.jacred_url ? sett.jacred_url.trim() : "";
-        if (!url) {
-          // Если на бэкенде ссылка пустая, проверяем localStorage
-          try {
-            const local = localStorage.getItem(LOCAL_STORAGE_JACRED_KEY);
-            if (local && local.trim()) {
-              url = local.trim();
-              rpcSaveSettings(JSON.stringify({ jacred_url: url })).catch(() => {});
-            }
-          } catch {}
-        }
-        if (url) {
-          cachedJacredUrl = url;
-          setJacredUrl(url);
-          try {
-            localStorage.setItem(LOCAL_STORAGE_JACRED_KEY, url);
-          } catch {}
-        }
         if (sett && sett.download_path) {
           setDownloadPath(sett.download_path);
         }
@@ -109,9 +85,6 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ onNavigateUp }) => {
       .then((st: any) => {
         if (!isMounted) return;
         if (st) {
-          const ok = !!st.jacred_status;
-          cachedJacredOk = ok;
-          setJacredOk(ok);
           const tsOk = !!st.torrserver_running;
           cachedTorrServerOk = tsOk;
           setTorrServerOk(tsOk);
@@ -126,10 +99,6 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ onNavigateUp }) => {
             setDownloadPath(st.download_path);
           }
         } else {
-          if (cachedJacredOk === null) {
-            cachedJacredOk = false;
-            setJacredOk(false);
-          }
           if (cachedTorrServerOk === null) {
             cachedTorrServerOk = false;
             setTorrServerOk(false);
@@ -138,10 +107,6 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ onNavigateUp }) => {
       })
       .catch(() => {
         if (!isMounted) return;
-        if (cachedJacredOk === null) {
-          cachedJacredOk = false;
-          setJacredOk(false);
-        }
         if (cachedTorrServerOk === null) {
           cachedTorrServerOk = false;
           setTorrServerOk(false);
@@ -194,47 +159,45 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ onNavigateUp }) => {
   }, []);
 
   const handleSaveSettings = useCallback(async () => {
-    if (settingsSaving) return;
+    if (parserSavingRef.current || !jacredUrl.trim()) return;
+    parserSavingRef.current = true;
     setSettingsSaving(true);
+    setParserError(null);
     try {
-      let cleanUrl = jacredUrl.trim();
-      if (cleanUrl) {
-        // Очищаем от путей API, если пользователь скопировал полную ссылку
-        cleanUrl = cleanUrl.replace(/\/api\/v2\.0\/.*$/i, "");
-        cleanUrl = cleanUrl.replace(/\/api\/.*$/i, "");
-        cleanUrl = cleanUrl.replace(/\/+$/, "");
-
-        if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
-          const isLocal =
-            /^(localhost|127\.|192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[0-1])\.)/i.test(cleanUrl) ||
-            /:(9117|8090|8095|8080|80)\b/.test(cleanUrl);
-          cleanUrl = isLocal ? `http://${cleanUrl}` : `https://${cleanUrl}`;
-        }
-        setJacredUrl(cleanUrl);
+      // Strip API paths to match the backend's parser URL format.
+      let cleanUrl = jacredUrl.trim().replace(/\/api(?:\/.*)?$/i, "").replace(/\/+$/, "");
+      if (!/^[a-z][a-z\d+.-]*:\/\//i.test(cleanUrl)) {
+        const isLocal =
+          /^(localhost|127\.|192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[0-1])\.)/i.test(cleanUrl) ||
+          /:(9117|8090|8095|8080|80)\b/.test(cleanUrl);
+        cleanUrl = isLocal ? `http://${cleanUrl}` : `https://${cleanUrl}`;
       }
 
-      // Защита от бесконечного ожидания ответа от бэкенда
-      const checkPromise = cleanUrl ? rpcCheckJacred(cleanUrl) : Promise.resolve(false);
-      const timeoutPromise = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 7000));
-      const ok = await Promise.race([checkPromise, timeoutPromise]).catch(() => false);
-
-      cachedJacredOk = ok;
-      cachedJacredUrl = cleanUrl;
+      const parsed = new URL(cleanUrl);
+      if (!parsed.hostname || !["http:", "https:"].includes(parsed.protocol)) {
+        throw new Error("Invalid parser URL");
+      }
+      cleanUrl = cleanUrl.replace(/^https?:/i, parsed.protocol);
+      setJacredUrl(cleanUrl);
+      const ok = await rpcCheckJacred(cleanUrl).catch(() => false);
       setJacredOk(ok);
-      try {
-        if (cleanUrl) {
-          localStorage.setItem(LOCAL_STORAGE_JACRED_KEY, cleanUrl);
-        }
-      } catch {}
-      await rpcSaveSettings(JSON.stringify({ jacred_url: cleanUrl })).catch(() => {});
+      if (!ok) {
+        setParserError("parserConnectionError");
+        return;
+      }
+      if (!await rpcSaveSettings(JSON.stringify({ jacred_url: cleanUrl }))) {
+        throw new Error("Failed to save parser URL");
+      }
+      onParserSaved(cleanUrl);
     } catch (err) {
-      console.error("Не удалось сохранить настройки:", err);
-      cachedJacredOk = false;
+      console.error("Не удалось проверить или сохранить адрес парсера:", err);
+      setParserError("parserSaveError");
       setJacredOk(false);
     } finally {
+      parserSavingRef.current = false;
       setSettingsSaving(false);
     }
-  }, [jacredUrl, settingsSaving]);
+  }, [jacredUrl, onParserSaved]);
 
   const handleSaveDownloadPath = useCallback(async (customPath?: string) => {
     const pathToSave = (customPath ?? downloadPath).trim();
@@ -585,7 +548,7 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ onNavigateUp }) => {
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", marginBottom: 4 }}>
                 <span style={{ fontSize: 13, fontWeight: 700, color: "#fff" }}>{t("jackettParserUrl")}</span>
                 <div>
-                  {jacredOk === null ? (
+                  {settingsSaving ? (
                     <span style={{ color: "rgba(255, 255, 255, 0.5)", fontSize: 11, display: "inline-flex", alignItems: "center", gap: 5 }}>
                       <FaSpinner style={{ fontSize: 10, animation: "projacktor-spin 1s linear infinite" }} /> {t("checking")}
                     </span>
@@ -606,6 +569,7 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ onNavigateUp }) => {
               <Focusable noFocusRing flow-children="row" style={{ display: "flex", gap: 8, alignItems: "center", width: "100%", marginBottom: 8 }}>
                 <GamepadTextField
                   value={jacredUrl}
+                  disabled={settingsSaving}
                   onChange={setJacredUrl}
                   onSubmit={handleSaveSettings}
                   onBlur={handleSaveSettings}
@@ -641,6 +605,12 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ onNavigateUp }) => {
                 </Focusable>
               </Focusable>
             </PanelSectionRow>
+
+            {(!parserConnected || parserError) && (
+              <PanelSectionRow>
+                <p role="status">{t(parserError ?? "parserSetupRequired")}</p>
+              </PanelSectionRow>
+            )}
 
             <PanelSectionRow>
               <div style={{ borderTop: "1px solid rgba(255,255,255,0.06)", paddingTop: 8, marginTop: 2, width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center" }}>

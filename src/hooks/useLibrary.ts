@@ -1,9 +1,8 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, RefObject } from "react";
 import {
   LibraryItem,
   EpisodeItem,
   PlayerMediaInfo,
-  rpcGetLibrary,
   rpcPauseDownload,
   rpcResumeDownload,
   rpcResumeAllDownloads,
@@ -19,7 +18,10 @@ import {
   sortEpisodes,
 } from "../api";
 
+import { useLibraryRefresh } from "./useLibraryRefresh";
+
 export function useLibrary(
+  rootRef: RefObject<HTMLElement | null>,
   onPlayVideo?: (
     filePath: string,
     title: string,
@@ -29,8 +31,7 @@ export function useLibrary(
     initialTime?: number
   ) => void
 ) {
-  const [library, setLibrary] = useState<LibraryItem[]>([]);
-  const [isInitialLoading, setIsInitialLoading] = useState<boolean>(true);
+  const { library, isInitialLoading, libraryError, refreshLibrary } = useLibraryRefresh(rootRef);
   const [expandedEpisodes, setExpandedEpisodes] = useState<Record<number, boolean>>({});
   const [episodesMap, setEpisodesMap] = useState<Record<number, EpisodeItem[]>>({});
   const [episodesLoading, setEpisodesLoading] = useState<Record<number, boolean>>({});
@@ -38,34 +39,10 @@ export function useLibrary(
 
   const mountedRef = useRef<boolean>(true);
 
-  const refreshLibrary = useCallback(() => {
-    rpcGetLibrary()
-      .then((lib) => {
-        if (mountedRef.current && Array.isArray(lib)) {
-          setLibrary(lib);
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (mountedRef.current) {
-          setIsInitialLoading(false);
-        }
-      });
-  }, []);
-
   useEffect(() => {
     mountedRef.current = true;
-    refreshLibrary();
-    const interval = setInterval(() => {
-      if (typeof document === "undefined" || !document.hidden) {
-        refreshLibrary();
-      }
-    }, 1500);
-    return () => {
-      mountedRef.current = false;
-      clearInterval(interval);
-    };
-  }, [refreshLibrary]);
+    return () => { mountedRef.current = false; };
+  }, []);
 
   const pauseDownload = useCallback(
     async (id: number) => {
@@ -246,6 +223,7 @@ export function useLibrary(
   return {
     library,
     isInitialLoading,
+    libraryError,
     expandedEpisodes,
     episodesMap,
     episodesLoading,

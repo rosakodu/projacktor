@@ -4,9 +4,11 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from urllib.error import HTTPError
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
+from py_modules.core.network import ping_jacred
 from py_modules.db.connection import SafeRow
 from py_modules.db.schema import _execute_schema_and_migrations
 from py_modules.download_manager import DownloadManager
@@ -30,6 +32,26 @@ class BackendRegressionTests(unittest.TestCase):
         db.execute("PRAGMA foreign_keys=ON")
         self.addCleanup(db.close)
         return db
+
+    def test_parser_connection_requires_a_recognizable_api_response(self):
+        def response(body):
+            result = Mock(status=200)
+            result.read.return_value = body
+            context = Mock()
+            context.__enter__ = Mock(return_value=result)
+            context.__exit__ = Mock(return_value=False)
+            return context
+
+        with patch("py_modules.core.network.urllib.request.urlopen") as open_url:
+            open_url.return_value = response(b"<html>Not a parser</html>")
+            self.assertFalse(ping_jacred("https://example.test"))
+            open_url.side_effect = HTTPError("https://example.test", 403, "Forbidden", {}, None)
+            self.assertFalse(ping_jacred("https://example.test"))
+            open_url.side_effect = None
+            open_url.return_value = response(b'[{"id":"all","name":"JacRed"}]')
+            self.assertTrue(ping_jacred("https://example.test"))
+            open_url.return_value = response(b'{"Results":[]}')
+            self.assertTrue(ping_jacred("https://example.test"))
 
     def test_torrent_favorites_store_and_remove_the_exact_release(self):
         _execute_schema_and_migrations(self.db_path)

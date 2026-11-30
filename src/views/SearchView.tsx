@@ -2,8 +2,7 @@ import { FC, useState, useCallback, useEffect, useRef, memo } from "react";
 import { Focusable, GamepadButton } from "@decky/ui";
 import { FaHistory, FaFilter } from "react-icons/fa";
 import { MediaItem } from "../types";
-import { searchCatalog } from "../api";
-import { DiscoverFilters, discoverMedia } from "../services/discoverService";
+import { DiscoverFilters } from "../services/discoverService";
 import { Shelf } from "../components/Shelf";
 import { GamepadTextField, SearchFilters } from "../components";
 import { getActiveDocument } from "../runtime/activeDoc";
@@ -13,6 +12,7 @@ import { playCardNavSound } from "../runtime/navSound";
 import { triggerHaptic } from "../runtime/haptics";
 import { setBackdropMovie } from "../runtime/backdropBus";
 import { getSearchHistory, addSearchHistory } from "../runtime/searchHistory";
+import { useSearchResults } from "../hooks/useSearchResults";
 import { useEnsureFocus } from "../hooks/useEnsureFocus";
 import { useI18n } from "../i18n";
 
@@ -31,13 +31,12 @@ export const SearchView: FC<SearchViewProps> = memo(({ onSelectMovie, onNavigate
   const { t } = useI18n();
   const rootRef = useRef<HTMLDivElement>(null);
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const [searchResults, setSearchResults] = useState<MediaItem[]>([]);
+  const { results: searchResults, status: searchStatus, run: runSearch, retry } = useSearchResults();
+  const searchLoading = searchStatus === "loading";
   const [searchHistory, setSearchHistory] = useState<string[]>(() => getSearchHistory());
-  const [searchLoading, setSearchLoading] = useState<boolean>(false);
   const [showFilters, setShowFilters] = useState<boolean>(false);
   const [discoverFilters, setDiscoverFilters] = useState<DiscoverFilters>(DEFAULT_DISCOVER_FILTERS);
   const lastNavAtRef = useRef<number>(0);
-  const searchReqIdRef = useRef<number>(0);
 
   const focusSearchInput = useCallback(() => {
     const now = Date.now();
@@ -219,8 +218,14 @@ export const SearchView: FC<SearchViewProps> = memo(({ onSelectMovie, onNavigate
     return true;
   }, []);
 
+  const focusRetry = useCallback(
+    () => focusBarButton(".projacktor-search-retry"),
+    [focusBarButton],
+  );
+
   const focusBelowSearchBar = useCallback(() => {
     if (showFilters && focusFilterRow("first")) return true;
+    if (focusRetry()) return true;
     if (searchResults.length > 0) {
       focusFirstCard();
       return true;
@@ -229,18 +234,20 @@ export const SearchView: FC<SearchViewProps> = memo(({ onSelectMovie, onNavigate
       return focusFirstHistoryChip();
     }
     return false;
-  }, [showFilters, focusFilterRow, searchResults.length, focusFirstCard, searchHistory.length, focusFirstHistoryChip]);
+  }, [showFilters, focusFilterRow, focusRetry, searchResults.length, focusFirstCard, searchHistory.length, focusFirstHistoryChip]);
 
   const focusBelowFilters = useCallback(() => {
+    if (focusRetry()) return;
     if (searchResults.length > 0) {
       focusFirstCard();
     }
-  }, [searchResults.length, focusFirstCard]);
+  }, [searchResults.length, focusFirstCard, focusRetry]);
 
   const focusAboveResults = useCallback(() => {
+    if (focusRetry()) return;
     if (showFilters && focusFilterRow("last")) return;
     focusSearchInput();
-  }, [showFilters, focusFilterRow, focusSearchInput]);
+  }, [showFilters, focusFilterRow, focusSearchInput, focusRetry]);
 
   const handleChipGamepadDirection = useCallback(
     (evt: any) => {
@@ -331,52 +338,24 @@ export const SearchView: FC<SearchViewProps> = memo(({ onSelectMovie, onNavigate
       const input = root?.querySelector<HTMLInputElement>("input.DialogInput, input");
       const text = typeof queryOverride === "string" ? queryOverride : (input?.value || searchQuery);
       const query = text.trim();
-      if (!query || searchLoading) return;
+      if (!query) return;
       setSearchQuery(query);
       setShowFilters(false);
       // Сохраняем недавний запрос в историю
       const updatedHistory = addSearchHistory(query);
       setSearchHistory(updatedHistory);
-      const reqId = ++searchReqIdRef.current;
-      setSearchLoading(true);
       setBackdropMovie(null);
-      try {
-        input?.blur?.();
-      } catch {}
-      try {
-        const results = await searchCatalog(query);
-        if (reqId === searchReqIdRef.current) {
-          setSearchResults(results);
-        }
-      } finally {
-        if (reqId === searchReqIdRef.current) {
-          setSearchLoading(false);
-        }
-      }
+      input?.blur();
+      await runSearch({ query });
     },
-    [searchQuery, searchLoading]
+    [searchQuery, runSearch]
   );
 
-  const handleFiltersChange = useCallback(async (newFilters: DiscoverFilters) => {
+  const handleFiltersChange = useCallback((newFilters: DiscoverFilters) => {
     setDiscoverFilters(newFilters);
-    const reqId = ++searchReqIdRef.current;
-    setSearchLoading(true);
     setBackdropMovie(null);
-    try {
-      const results = await discoverMedia(newFilters);
-      if (reqId === searchReqIdRef.current) {
-        setSearchResults(results);
-      }
-    } catch {
-      if (reqId === searchReqIdRef.current) {
-        setSearchResults([]);
-      }
-    } finally {
-      if (reqId === searchReqIdRef.current) {
-        setSearchLoading(false);
-      }
-    }
-  }, []);
+    void runSearch({ filters: newFilters });
+  }, [runSearch]);
 
   const handleToggleFilters = useCallback(() => {
     triggerHaptic("click", "both");
@@ -862,8 +841,37 @@ export const SearchView: FC<SearchViewProps> = memo(({ onSelectMovie, onNavigate
         />
       )}
 
+      {searchStatus === "error" && (
+        <div>
+          <p role="status">{t("searchLoadError")}</p>
+          <Focusable
+            role="button"
+            tabIndex={0}
+            className="ds-btn projacktor-search-retry"
+            onClick={() => { focusSearchInput(); retry(); }}
+            onActivate={() => { focusSearchInput(); retry(); }}
+            onGamepadDirection={(event) => {
+              if (event.detail.button === GamepadButton.DIR_UP) {
+                if (!showFilters || !focusFilterRow("last")) focusSearchInput();
+                return false;
+              }
+              if (event.detail.button === GamepadButton.DIR_DOWN && searchResults.length > 0) {
+                focusFirstCard();
+                return false;
+              }
+              return undefined;
+            }}
+          >
+            {t("retry")}
+          </Focusable>
+        </div>
+      )}
+      {searchStatus === "success" && searchResults.length === 0 && (
+        <p role="status">{t("searchNoResults")}</p>
+      )}
+
       {/* Секция недавних поисковых запросов (минималистичные чипсы) */}
-      {!showFilters && searchHistory.length > 0 && searchResults.length === 0 && (
+      {!showFilters && searchStatus !== "error" && searchHistory.length > 0 && searchResults.length === 0 && (
         <div className="projacktor-search-history-section">
           <div className="projacktor-search-history-header">
             <div className="projacktor-search-history-title">
@@ -925,12 +933,14 @@ export const SearchView: FC<SearchViewProps> = memo(({ onSelectMovie, onNavigate
         </div>
       )}
 
-      <Shelf
-        items={searchResults}
-        onSelectMovie={onSelectMovie}
-        loading={searchLoading}
-        onNavigateUp={focusAboveResults}
-      />
+      {(searchResults.length > 0 || searchLoading) && (
+        <Shelf
+          items={searchResults}
+          onSelectMovie={onSelectMovie}
+          loading={searchLoading}
+          onNavigateUp={focusAboveResults}
+        />
+      )}
     </Focusable>
   );
 });

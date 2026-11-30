@@ -74,6 +74,7 @@ export const LibraryView: FC<LibraryViewProps> = memo(
     const {
       library,
       isInitialLoading,
+      libraryError,
       refreshLibrary,
       pauseDownload,
       resumeDownload,
@@ -83,7 +84,7 @@ export const LibraryView: FC<LibraryViewProps> = memo(
       pauseEpisodeDownload,
       cancelEpisodeDownload,
       deleteEpisode,
-    } = useLibrary(onPlayVideo);
+    } = useLibrary(rootRef, onPlayVideo);
 
     const getParentWindow = (): EventTarget => {
       try {
@@ -432,7 +433,7 @@ export const LibraryView: FC<LibraryViewProps> = memo(
           target.classList.add("gpfocuswithin");
         } catch {}
       }
-    }, [library]);
+    }, [library, libraryError]);
 
     return (
 
@@ -449,7 +450,22 @@ export const LibraryView: FC<LibraryViewProps> = memo(
         </div>
       </div>
 
-      {library.length === 0 && (
+      {isInitialLoading && <p role="status">{t("loading")}</p>}
+      {libraryError && (
+        <div>
+          <p role="status">{t("libraryLoadError")}</p>
+          <Focusable
+            role="button"
+            tabIndex={0}
+            className="ds-btn ds-btn--primary projacktor-empty-cta-btn"
+            onClick={refreshLibrary}
+            onActivate={refreshLibrary}
+          >
+            {t("retry")}
+          </Focusable>
+        </div>
+      )}
+      {!isInitialLoading && !libraryError && library.length === 0 && (
         <div
           className="projacktor-empty-lib"
           style={{ textAlign: "center", padding: "60px 20px", color: "rgba(255,255,255,0.4)" }}

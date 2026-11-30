@@ -12,6 +12,7 @@ export interface TabConfig {
 interface TabBarProps {
   tabs: TabConfig[];
   activeTab: string;
+  sectionsLocked: boolean;
   onSelectTab: (tabId: string) => void;
   onPrevTab: () => void;
   onNextTab: () => void;
@@ -19,7 +20,7 @@ interface TabBarProps {
 }
 
 export const TabBar: FC<TabBarProps> = memo(
-  ({ tabs, activeTab, onSelectTab, onPrevTab, onNextTab }) => {
+  ({ tabs, activeTab, sectionsLocked, onSelectTab, onPrevTab, onNextTab }) => {
     const { t } = useI18n();
     const inputMode = useInputMode();
     const trackRef = useRef<HTMLDivElement>(null);
@@ -58,7 +59,7 @@ export const TabBar: FC<TabBarProps> = memo(
     return (
       <div className="projacktor-nav-bar">
         {/* L1 Bumper Indicator (только в режиме геймпада) */}
-        {isGamepad && (
+        {isGamepad && !sectionsLocked && (
           <div
             className="projacktor-bumper-pill l1"
             onClick={() => {
@@ -75,14 +76,16 @@ export const TabBar: FC<TabBarProps> = memo(
         <div ref={trackRef} className="projacktor-tabs-track">
           {tabs.map((tab) => {
             const isActive = activeTab === tab.id;
+            const disabled = sectionsLocked && tab.id !== "settings";
             return (
               <div
                 key={tab.id}
                 role="tab"
                 data-tab-id={tab.id}
                 aria-selected={isActive}
+                aria-disabled={disabled || undefined}
                 className={`projacktor-tab-item ${isActive ? "active" : ""}`}
-                onClick={() => handleTabClick(tab.id)}
+                onClick={disabled ? undefined : () => handleTabClick(tab.id)}
               >
                 {tab.title}
               </div>
@@ -91,7 +94,7 @@ export const TabBar: FC<TabBarProps> = memo(
         </div>
 
         {/* R1 Bumper Indicator (только в режиме геймпада) */}
-        {isGamepad && (
+        {isGamepad && !sectionsLocked && (
           <div
             className="projacktor-bumper-pill r1"
             onClick={() => {

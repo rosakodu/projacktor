@@ -264,6 +264,12 @@ body:has(.projacktor-app-playing) [class*="AmbientScreen"] {
   box-sizing: border-box !important;
 }
 
+.projacktor-tab-item[aria-disabled="true"] {
+  opacity: 0.55;
+  filter: blur(2px);
+  pointer-events: none;
+}
+
 .projacktor-tab-item:hover {
   color: #ffffff !important;
   background: transparent !important;

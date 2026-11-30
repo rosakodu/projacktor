@@ -1,3 +1,4 @@
+import json
 import ssl
 import re
 import urllib.request
@@ -86,12 +87,26 @@ def ping_jacred(url: str, timeout: int = 4) -> bool:
                 try:
                     req = urllib.request.Request(f"{test_url}{ep}", headers=headers)
                     with urllib.request.urlopen(req, timeout=timeout, context=ctx) as response:
-                        if response.status in (200, 204):
+                        if response.status != 200:
+                            continue
+                        try:
+                            data = json.loads(response.read(1024 * 1024))
+                        except (ValueError, UnicodeError):
+                            continue
+
+                        if ep == endpoints[0]:
+                            indexers = data.get("indexers") if isinstance(data, dict) else data
+                            if isinstance(indexers, list) and any(
+                                isinstance(indexer, dict)
+                                and isinstance(indexer.get("id"), str)
+                                and isinstance(indexer.get("name"), str)
+                                for indexer in indexers
+                            ):
+                                return True
+                        elif isinstance(data, dict) and isinstance(data.get("Results"), list):
                             return True
-                except urllib.error.HTTPError as e:
-                    # 200, 401, 403, 429: server responded, API is reachable
-                    if e.code in (200, 401, 403, 429):
-                        return True
+                except urllib.error.HTTPError:
+                    continue
                 except Exception as e:
                     logger.debug(f"Jacred ping error for {test_url}{ep}: {e}")
                     break

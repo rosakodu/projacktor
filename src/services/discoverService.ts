@@ -139,51 +139,48 @@ async function fetchDiscover(
   type: "movie" | "tv",
   filters: DiscoverFilters,
 ): Promise<MediaItem[]> {
-  try {
-    const isEn = getLocale() === "en";
-    const lang = isEn ? "en-US" : "ru-RU";
-    const url = buildDiscoverUrl(type, filters, lang);
-    const isKids = getUserSettings().kidsMode;
+  const isEn = getLocale() === "en";
+  const lang = isEn ? "en-US" : "ru-RU";
+  const url = buildDiscoverUrl(type, filters, lang);
+  const isKids = getUserSettings().kidsMode;
 
-    const res = await fetch(url);
-    if (!res.ok) return [];
-    const data = await res.json();
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`TMDB request failed (${res.status})`);
+  const data = await res.json();
+  if (!Array.isArray(data?.results)) throw new Error("Invalid TMDB results");
 
-    let raw: any[] = data.results || [];
-    if (isKids) {
-      raw = raw.filter(
-        (i: any) =>
-          !i.adult &&
-          (!Array.isArray(i.genre_ids) ||
-            !i.genre_ids.some((g: number) => KIDS_EXCLUDED_GENRES.has(g))),
-      );
-    }
-
-    let ratingMap: Map<string, string | null> | null = null;
-    if (isKids && raw.length > 0) {
-      const ratings = await Promise.all(
-        raw.map(async (i: any) => ({
-          key: `${type}_${i.id}`,
-          rating: await fetchAgeRating(i.id, type).catch(() => null),
-        })),
-      );
-      ratingMap = new Map(ratings.map((r) => [r.key, r.rating]));
-      raw = raw.filter((i: any) => {
-        const r = ratingMap!.get(`${type}_${i.id}`);
-        return !r || (!r.includes("18") && !r.includes("16"));
-      });
-    }
-
-    return raw.map((item: any) => ({
-      ...item,
-      title: item.title || item.name || (isEn ? "Untitled" : "Без названия"),
-      release_date: item.release_date || item.first_air_date || "",
-      media_type: type,
-      age_rating: ratingMap?.get(`${type}_${item.id}`) || item.age_rating,
-    }));
-  } catch {
-    return [];
+  let raw: any[] = data.results;
+  if (isKids) {
+    raw = raw.filter(
+      (i: any) =>
+        !i.adult &&
+        (!Array.isArray(i.genre_ids) ||
+          !i.genre_ids.some((g: number) => KIDS_EXCLUDED_GENRES.has(g))),
+    );
   }
+
+  let ratingMap: Map<string, string | null> | null = null;
+  if (isKids && raw.length > 0) {
+    const ratings = await Promise.all(
+      raw.map(async (i: any) => ({
+        key: `${type}_${i.id}`,
+        rating: await fetchAgeRating(i.id, type).catch(() => null),
+      })),
+    );
+    ratingMap = new Map(ratings.map((r) => [r.key, r.rating]));
+    raw = raw.filter((i: any) => {
+      const r = ratingMap!.get(`${type}_${i.id}`);
+      return !r || (!r.includes("18") && !r.includes("16"));
+    });
+  }
+
+  return raw.map((item: any) => ({
+    ...item,
+    title: item.title || item.name || (isEn ? "Untitled" : "Без названия"),
+    release_date: item.release_date || item.first_air_date || "",
+    media_type: type,
+    age_rating: ratingMap?.get(`${type}_${item.id}`) || item.age_rating,
+  }));
 }
 
 export async function discoverMedia(
