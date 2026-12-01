@@ -55,3 +55,30 @@ test("offline catalog fallback isolates mode, locale and page", async () => {
   locale = "en";
   assert.equal((await fetchCatalog("watching_today", "home")).length, 0);
 });
+
+test("catalog sections request distinct results in every category and kids mode", async () => {
+  let kidsMode = false;
+  const urls = [];
+  const { fetchCatalog } = loadModule("src/services/mediaService.ts", {
+    "../api/cache": { getCatalogCacheScope: () => "test", getCachedCatalog: () => null, setCachedCatalog() {} },
+    "../api/utils": { API_BASE: "http://example.invalid", isGhostCatalogItem: () => false },
+    "../i18n/state": { getLocale: () => "ru" },
+    "../runtime/userSettings": { getUserSettings: () => ({ kidsMode }) },
+  }, {
+    fetch: async (url) => {
+      urls.push(url);
+      return { ok: true, json: async () => ({ results: [] }) };
+    },
+  });
+
+  for (const mode of [false, true]) {
+    kidsMode = mode;
+    for (const category of ["home", "movie", "tv", "cartoon", "anime"]) {
+      urls.length = 0;
+      for (const section of ["watching_today", "trending_today", "top_rated"]) {
+        await fetchCatalog(section, category);
+      }
+      assert.equal(new Set(urls).size, 3, `${category} kids=${mode}`);
+    }
+  }
+});

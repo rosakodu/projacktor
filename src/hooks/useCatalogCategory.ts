@@ -73,10 +73,16 @@ export function useCatalogCategory(category: CatalogCategory): CatalogCategorySt
     };
   }, [loadData]);
 
+  const mediaKey = (item: MediaItem) => `${item.media_type || (category === "tv" || category === "anime" ? "tv" : "movie")}_${item.id}`;
+  const watchingKeys = new Set(watchingItems.map(mediaKey));
+  const distinctTrending = trendingItems.filter((item) => !watchingKeys.has(mediaKey(item)));
+  const shownKeys = new Set([...watchingKeys, ...distinctTrending.map(mediaKey)]);
+  const distinctTopRated = topRatedItems.filter((item) => !shownKeys.has(mediaKey(item)));
+
   return {
     watchingItems,
-    trendingItems,
-    topRatedItems,
+    trendingItems: distinctTrending,
+    topRatedItems: distinctTopRated,
     loading,
     refresh: loadData,
   };

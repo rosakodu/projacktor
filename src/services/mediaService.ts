@@ -45,30 +45,36 @@ export async function fetchAgeRating(id: number, mediaType?: "movie" | "tv"): Pr
 }
 
 function buildCatalogUrl(ep: string, cat: CatalogCategory, page: number, isKids: boolean, today: string): string {
-  const kMC = isKids ? "&certification_country=US&certification.lte=PG&without_genres=27,10752" : "";
-  const kTC = isKids ? "&certification_country=US&certification.lte=TV-PG&without_genres=27,10752,10767,10763" : "";
-  if (cat === "home") {
-    if (isKids) return `${API_BASE}/tmdb/discover/movie?sort_by=${ep === "top_rated" ? "vote_average.desc&vote_count.gte=200" : "popularity.desc"}&page=${page}${kMC}${ep === "watching_today" ? `&primary_release_date.gte=${new Date(Date.now() - 90 * 86400000).toISOString().split("T")[0]}&primary_release_date.lte=${today}` : ""}`;
-    if (ep === "watching_today") return `${API_BASE}/tmdb/trending/all/day?page=${page}`;
-    if (ep.startsWith("trending")) return `${API_BASE}/tmdb/trending/all/week?page=${page}`;
-    return ep === "top_rated" ? `${API_BASE}/tmdb/movie/top_rated?page=${page}` : `${API_BASE}/tmdb/trending/all/day?page=${page}`;
+  const kidsMovie = isKids ? "&certification_country=US&certification.lte=PG&without_genres=27,10752" : "";
+  const kidsTv = isKids ? "&certification_country=US&certification.lte=TV-PG&without_genres=27,10752,10767,10763" : "";
+  const recent = new Date(Date.parse(`${today}T00:00:00Z`) - 90 * 86400000).toISOString().split("T")[0];
+  const isTopRated = ep === "top_rated";
+  const isWatching = ep === "watching_today";
+
+  if (cat === "home" && !isKids) {
+    if (isWatching) return `${API_BASE}/tmdb/trending/all/day?page=${page}`;
+    if (isTopRated) return `${API_BASE}/tmdb/movie/top_rated?page=${page}`;
+    return `${API_BASE}/tmdb/trending/all/week?page=${page}`;
   }
-  if (cat === "cartoon") {
-    const cert = isKids ? "&certification_country=US&certification.lte=PG" : "";
-    return `${API_BASE}/tmdb/discover/movie?with_genres=16${cert}&primary_release_date.lte=${today}&sort_by=${ep === "top_rated" ? "vote_average.desc" : "popularity.desc"}&page=${page}`;
+  if ((cat === "movie" || cat === "tv") && !isKids) {
+    const routes: Record<string, string> = cat === "tv"
+      ? { watching_today: "tv/airing_today", trending_today: "trending/tv/day", top_rated: "tv/top_rated" }
+      : { watching_today: "movie/now_playing", trending_today: "trending/movie/day", top_rated: "movie/top_rated" };
+    return `${API_BASE}/tmdb/${routes[ep] || (cat === "tv" ? "tv/popular" : "movie/popular")}?page=${page}`;
   }
-  if (cat === "anime") {
-    const cert = isKids ? "&certification_country=US&certification.lte=TV-PG" : "";
-    return `${API_BASE}/tmdb/discover/tv?with_genres=16${cert}&with_original_language=ja&first_air_date.lte=${today}&sort_by=${ep === "top_rated" ? "vote_average.desc" : "popularity.desc"}&page=${page}`;
-  }
-  if (cat === "tv") {
-    if (isKids) return `${API_BASE}/tmdb/discover/tv?sort_by=${ep === "top_rated" ? "vote_average.desc" : "popularity.desc"}&page=${page}${kTC}`;
-    const m: Record<string, string> = { watching_today: "tv/airing_today", trending_today: "trending/tv/day", trending_week: "trending/tv/week", trending: "trending/tv/week", top_rated: "tv/top_rated", popular: "tv/popular" };
-    return `${API_BASE}/tmdb/${m[ep] || "tv/popular"}?page=${page}`;
-  }
-  if (isKids) return `${API_BASE}/tmdb/discover/movie?sort_by=${ep === "top_rated" ? "vote_average.desc" : "popularity.desc"}&page=${page}${kMC}`;
-  const m: Record<string, string> = { watching_today: "movie/now_playing", trending_today: "trending/movie/day", trending_week: "trending/movie/week", trending: "trending/movie/week", top_rated: "movie/top_rated", popular: "movie/popular" };
-  return `${API_BASE}/tmdb/${m[ep] || "movie/popular"}?page=${page}`;
+
+  const isTv = cat === "tv" || cat === "anime";
+  const kind = isTv ? "tv" : "movie";
+  const genre = cat === "cartoon" || cat === "anime" ? "&with_genres=16" : "";
+  const language = cat === "anime" ? "&with_original_language=ja" : "";
+  const certification = isTv ? kidsTv : kidsMovie;
+  const dateField = isTv ? "first_air_date" : "primary_release_date";
+  const dates = isWatching
+    ? `&${dateField}.gte=${recent}&${dateField}.lte=${today}`
+    : (cat === "cartoon" || cat === "anime") ? `&${dateField}.lte=${today}` : "";
+  const sort = isTopRated ? "vote_average.desc" : "popularity.desc";
+  const votes = isTopRated ? "&vote_count.gte=200" : "";
+  return `${API_BASE}/tmdb/discover/${kind}?sort_by=${sort}&page=${page}${genre}${language}${certification}${dates}${votes}`;
 }
 
 export async function fetchCatalog(endpoint: string, mediaType: CatalogCategory = "movie", page: number = 1): Promise<MediaItem[]> {
