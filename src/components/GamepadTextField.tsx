@@ -106,12 +106,9 @@ export const GamepadTextField: FC<GamepadTextFieldProps> = ({
 
   const handleKeyDownInternal = useCallback(
     (e: KeyboardEvent<HTMLInputElement>) => {
-      if (e.key === "Enter" || (e as any).keyCode === 13) {
-        onSubmit?.();
-      }
       onKeyDown?.(e);
     },
-    [onSubmit, onKeyDown]
+    [onKeyDown]
   );
 
   const handleChange = useCallback(

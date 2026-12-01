@@ -27,7 +27,7 @@ export function getCachedCatalog(
   page = 1,
   scope = getCatalogCacheScope()
 ): MediaItem[] | null {
-  const cacheKey = `projacktor_cat_v3_${scope}_${mediaType}_${endpoint}_${page}`;
+  const cacheKey = `projacktor_cat_v4_${scope}_${mediaType}_${endpoint}_${page}`;
   const mem = catalogMemoryCache.get(cacheKey);
   if (mem && mem.data.length > 0) {
     const valid = mem.data.filter((it) => !isGhostCatalogItem(it));
@@ -56,7 +56,7 @@ export function setCachedCatalog(
   page = 1,
   scope = getCatalogCacheScope()
 ): void {
-  const cacheKey = `projacktor_cat_v3_${scope}_${mediaType}_${endpoint}_${page}`;
+  const cacheKey = `projacktor_cat_v4_${scope}_${mediaType}_${endpoint}_${page}`;
   const validItems = (items || []).filter((it) => !isGhostCatalogItem(it));
   if (validItems.length > 0) {
     catalogMemoryCache.set(cacheKey, { time: Date.now(), data: validItems });

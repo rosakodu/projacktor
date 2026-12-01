@@ -48,7 +48,7 @@ function buildCatalogUrl(ep: string, cat: CatalogCategory, page: number, isKids:
   const kMC = isKids ? "&certification_country=US&certification.lte=PG&without_genres=27,10752" : "";
   const kTC = isKids ? "&certification_country=US&certification.lte=TV-PG&without_genres=27,10752,10767,10763" : "";
   if (cat === "home") {
-    if (isKids) return `${API_BASE}/tmdb/discover/movie?sort_by=popularity.desc&page=${page}${kMC}`;
+    if (isKids) return `${API_BASE}/tmdb/discover/movie?sort_by=${ep === "top_rated" ? "vote_average.desc&vote_count.gte=200" : "popularity.desc"}&page=${page}${kMC}${ep === "watching_today" ? `&primary_release_date.gte=${new Date(Date.now() - 90 * 86400000).toISOString().split("T")[0]}&primary_release_date.lte=${today}` : ""}`;
     if (ep === "watching_today") return `${API_BASE}/tmdb/trending/all/day?page=${page}`;
     if (ep.startsWith("trending")) return `${API_BASE}/tmdb/trending/all/week?page=${page}`;
     return ep === "top_rated" ? `${API_BASE}/tmdb/movie/top_rated?page=${page}` : `${API_BASE}/tmdb/trending/all/day?page=${page}`;
