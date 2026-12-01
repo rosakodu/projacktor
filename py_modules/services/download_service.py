@@ -4,6 +4,7 @@ import os
 import asyncio
 
 from ..db import get_db, logger
+from ..core.env import ensure_download_directory
 from ..common import is_executable_release
 from ..media.episodes import (
     find_target_episode,
@@ -135,7 +136,7 @@ class DownloadService:
                     logger.warning(f"start_download blocked executable release: {m.get('torrent_title')}")
                     return {"success": False, "error": "Раздачи с исполняемыми файлами (.exe) запрещены"}
                     
-                os.makedirs(ddir, exist_ok=True)
+                ensure_download_directory(ddir)
                 dl = cursor.execute("SELECT * FROM downloads WHERE media_id=?", (mid,)).fetchone()
                 gid = dl['aria2_gid'] if dl else None
                 

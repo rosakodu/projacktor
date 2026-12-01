@@ -2,6 +2,7 @@ import { callable } from "@decky/api";
 import {
   DownloadItem,
   LibraryItem,
+  LibraryDownloadProgress,
   EpisodeItem,
   WatchlistItem,
   WatchHistoryItem,
@@ -56,6 +57,7 @@ export const rpcResumeDownload = callable<[number], boolean>("resume_download");
 export const rpcResumeAllDownloads = callable<[], boolean>("resume_all_downloads");
 export const rpcDeleteDownload = callable<[number], boolean>("delete_download");
 export const rpcGetLibrary = callable<[], LibraryItem[]>("get_library");
+export const rpcGetLibraryProgress = callable<[number[]], LibraryDownloadProgress[]>("get_library_progress");
 export const rpcDeleteLibraryItem = callable<[number], boolean>("delete_library_item");
 export const rpcRescanLibrary = callable<[], { success: boolean; restored_count: number; error?: string }>("rescan_library");
 export const rpcPlayMedia = callable<[string], boolean>("play_media");

@@ -84,6 +84,11 @@ export interface LibraryItem {
   }>;
 }
 
+export type LibraryDownloadProgress = Pick<LibraryItem,
+  "download_id" | "download_status" | "download_progress" | "download_speed" |
+  "download_total_size" | "download_downloaded_size" | "file_count"
+>;
+
 export interface EpisodeItem {
   index: number;
   name: string;

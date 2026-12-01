@@ -34,7 +34,7 @@ export const MovieHero: FC<MovieHeroProps> = memo(({
     const is16 = ratingStr.includes("16");
     const is12 = ratingStr.includes("12");
     return {
-      fontSize: 9.5, padding: "1px 5px", borderRadius: 3, fontWeight: 700,
+      fontSize: 9.5, padding: "1px 5px", fontWeight: 700,
       background: is18 ? "rgba(239, 68, 68, 0.25)" : is16 ? "rgba(249, 115, 22, 0.25)" : is12 ? "rgba(234, 179, 8, 0.25)" : "rgba(34, 197, 94, 0.25)",
       color: is18 ? "#f87171" : is16 ? "#fb923c" : is12 ? "#facc15" : "#4ade80",
       border: `1px solid ${is18 ? "rgba(239, 68, 68, 0.5)" : is16 ? "rgba(249, 115, 22, 0.5)" : is12 ? "rgba(234, 179, 8, 0.5)" : "rgba(34, 197, 94, 0.5)"}`,
@@ -72,7 +72,7 @@ export const MovieHero: FC<MovieHeroProps> = memo(({
         title={inWatchlist ? t("removeFromWatchlist") : t("addToWatchlist")}
         style={{
           display: "flex", alignItems: "center", gap: 6, padding: "6px 12px", fontSize: 11, fontWeight: 600,
-          borderRadius: 6, cursor: "pointer", flexShrink: 0, alignSelf: "flex-start",
+          cursor: "pointer", flexShrink: 0, alignSelf: "flex-start",
           background: inWatchlist ? "rgba(34, 197, 94, 0.2)" : "rgba(255, 255, 255, 0.08)",
           border: inWatchlist ? "1px solid rgba(34, 197, 94, 0.4)" : "1px solid rgba(255, 255, 255, 0.15)",
           color: inWatchlist ? "#4ade80" : "#fff", transition: "all 0.15s ease",

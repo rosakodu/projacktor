@@ -35,13 +35,11 @@ export const PlayerErrorOverlay: FC<PlayerErrorOverlayProps> = memo(({
           maxWidth: 480,
           background: "rgba(22, 27, 38, 0.95)",
           border: "1px solid rgba(255, 255, 255, 0.12)",
-          borderRadius: 12,
           padding: "24px 32px",
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
           gap: 16,
-          boxShadow: "0 16px 32px rgba(0, 0, 0, 0.6)",
         }}
       >
         <div style={{ color: "var(--ds-danger, #e53e3e)", fontSize: 16, fontWeight: 600, lineHeight: 1.4 }}>
@@ -57,7 +55,6 @@ export const PlayerErrorOverlay: FC<PlayerErrorOverlayProps> = memo(({
               padding: "8px 24px",
               fontSize: 14,
               fontWeight: 600,
-              borderRadius: 8,
               cursor: "pointer",
             }}
           >
@@ -73,7 +70,6 @@ export const PlayerErrorOverlay: FC<PlayerErrorOverlayProps> = memo(({
                 padding: "8px 20px",
                 fontSize: 14,
                 fontWeight: 600,
-                borderRadius: 8,
                 cursor: "pointer",
                 background: "rgba(255, 255, 255, 0.1)",
                 color: "#fff",

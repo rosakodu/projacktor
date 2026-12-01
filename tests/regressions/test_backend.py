@@ -3,16 +3,21 @@ import json
 import sqlite3
 import tempfile
 import unittest
+from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import closing
+from threading import Event
 from pathlib import Path
 from urllib.error import HTTPError
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
 from py_modules.core.network import ping_jacred
+from py_modules.db import settings_repo
 from py_modules.db.connection import SafeRow
 from py_modules.db.schema import _execute_schema_and_migrations
 from py_modules.download_manager import DownloadManager
-from py_modules.http import api_downloads, api_library, stream_local
+from py_modules.http import api_downloads, api_library, image, stream_local
+from py_modules.media import probe
 from py_modules.services.download_service import DownloadService
 from py_modules.services.history_service import HistoryService
 from py_modules.services.library_service import LibraryService
@@ -33,6 +38,169 @@ class BackendRegressionTests(unittest.TestCase):
         self.addCleanup(db.close)
         return db
 
+    def test_settings_read_only_after_save_or_recovery(self):
+        primary = self.root / "settings.json"
+        mirror = self.root / "decky" / "settings.json"
+        db = self.root / "settings.db"
+        backup = primary.with_suffix(".json.bak")
+        with patch.multiple(
+            settings_repo, CONFIG_DIR=str(self.root), SETTINGS_PATH=str(primary),
+            DECKY_SETTINGS_DIR=str(mirror.parent), DECKY_SETTINGS_PATH=str(mirror), DB_PATH=str(db),
+        ), patch.object(settings_repo, "_get_all_settings_candidates", return_value=[
+            str(primary), str(backup), str(mirror),
+        ]):
+            settings_repo.save_settings({"jacred_url": "https://parser.example", "sound_effects_enabled": False})
+            with patch.object(settings_repo, "save_settings", wraps=settings_repo.save_settings) as save:
+                loaded = settings_repo.load_settings()
+                self.assertEqual(loaded["jacred_url"], "https://parser.example")
+                self.assertFalse(loaded["sound_effects_enabled"])
+                save.assert_not_called()
+
+                primary.write_text("{", encoding="utf-8")
+                self.assertEqual(settings_repo.load_settings(), loaded)
+                save.assert_called_once_with(loaded)
+                self.assertEqual(json.loads(primary.read_text()), loaded)
+                save.reset_mock()
+                self.assertEqual(settings_repo.load_settings(), loaded)
+                save.assert_not_called()
+
+            with patch.object(settings_repo.os, "replace") as replace:
+                settings_repo.save_settings({"sound_effects_enabled": False})
+                replace.assert_not_called()
+
+    def test_reset_permissions_and_empty_download_folder_survive_restart(self):
+        primary = self.root / "settings.json"
+        mirror = self.root / "official" / "settings.json"
+        empty = self.root / "sd"
+        empty.mkdir()
+        old = self.root / "Movies" / "Projacktor"
+        old.mkdir(parents=True)
+        (old / "movie").touch()
+        with patch.multiple(settings_repo, CONFIG_DIR=str(self.root), SETTINGS_PATH=str(primary),
+                            DECKY_SETTINGS_DIR=str(mirror.parent), DECKY_SETTINGS_PATH=str(mirror),
+                            DB_PATH=str(self.db_path)), patch.object(settings_repo, "get_user_home", return_value=str(self.root)), \
+                patch.object(settings_repo, "_get_all_settings_candidates", return_value=[str(primary), str(mirror)]):
+            settings_repo.save_settings({"download_path": str(empty), "jacred_url": "https://parser.example"})
+            primary.chmod(0o666)
+            mirror.parent.chmod(0o777)
+            self.assertEqual(settings_repo.reconcile_settings()["download_path"], str(empty))
+            self.assertEqual(primary.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(mirror.parent.stat().st_mode & 0o777, 0o700)
+            settings_repo.save_settings({"jacred_url": "", "_force_clear": True})
+            for path in (primary, mirror, Path(str(primary) + ".bak"), Path(str(mirror) + ".bak")):
+                data = json.loads(path.read_text())
+                self.assertEqual(data["jacred_url"], "")
+                self.assertNotIn("_force_clear", data)
+            self.assertEqual(settings_repo.db_get_setting("jacred_url"), "")
+            primary.unlink()
+            self.assertEqual(settings_repo.reconcile_settings()["jacred_url"], "")
+            with patch.object(settings_repo.os, "replace", side_effect=PermissionError):
+                with self.assertRaises(PermissionError):
+                    settings_repo.save_settings({"download_path": "/new"})
+            self.assertEqual(settings_repo.load_settings()["download_path"], str(empty))
+
+    def test_image_rejects_unknown_size_and_outside_symlink(self):
+        cache = self.root / "cache" / "images"
+        cache.mkdir(parents=True)
+        (cache / "w342").symlink_to(self.root)
+        with patch.object(image, "CONFIG_DIR", str(self.root)), patch.object(image, "_get_image") as fetch:
+            for size in ["unsupported", "w342"]:
+                handler = Mock()
+                image.handle_image_proxy(handler, query={"size": [size], "path": ["poster.jpg"]})
+                handler.send_error.assert_called_once_with(400)
+            fetch.assert_not_called()
+
+    def test_parser_transport_policy_and_deadline(self):
+        from py_modules.core import network
+        from urllib.request import Request
+        from urllib.error import URLError
+        with self.assertRaises(URLError):
+            network._ParserRedirect().redirect_request(Request("https://example.test"), None, 302,
+                                                       "Found", {}, "http://example.test/")
+        with patch("urllib.request.OpenerDirector.open", side_effect=URLError("certificate")) as send:
+            self.assertFalse(ping_jacred("https://example.test"))
+            self.assertEqual(send.call_count, 1)
+            self.assertEqual(send.call_args.args[0].type, "https")
+        with patch.object(network.time, "monotonic", side_effect=[10, 15]), patch("urllib.request.OpenerDirector.open") as send:
+            self.assertFalse(ping_jacred("http://localhost:9117"))
+            send.assert_not_called()
+
+    def test_library_progress_queries_selected_rows_and_file_counts(self):
+        path = self.root / "library.db"
+        _execute_schema_and_migrations(path)
+        with closing(sqlite3.connect(path)) as db, db:
+            db.executescript("""
+                INSERT INTO media (id, media_type, title) VALUES (1, 'tv', 'Series'), (2, 'movie', 'Film');
+                INSERT INTO downloads (id, media_id, magnet_uri, status, progress, download_speed)
+                  VALUES (3, 1, 'fixture', 'downloading', 42.5, 120), (4, 2, 'fixture', 'queued', 0, 0);
+                INSERT INTO media_files (media_id, file_path, file_name) VALUES (1, '/missing.mkv', 'episode');
+            """)
+
+        def connect():
+            db = sqlite3.connect(path)
+            db.row_factory = sqlite3.Row
+            return db
+
+        with patch("py_modules.services.library_service.get_db", side_effect=connect), patch(
+            "py_modules.services.library_service.is_header_ready", side_effect=AssertionError("unexpected file check"),
+        ):
+            rows = LibraryService().get_library_progress([3, 3, 999])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["download_id"], 3)
+        self.assertEqual(rows[0]["download_status"], "downloading")
+        self.assertEqual(rows[0]["download_progress"], 42.5)
+        self.assertEqual(rows[0]["download_speed"], 120)
+        self.assertEqual(rows[0]["file_count"], 1)
+
+    def test_image_requests_share_one_download_and_publish_complete_file(self):
+        path = self.root / "poster.jpg"
+        content = b"image" * 20
+        downloading = Event()
+        waiting = Event()
+        release = Event()
+
+        class ObservedFuture(Future):
+            def result(self, timeout=None):
+                waiting.set()
+                return super().result(timeout)
+
+        def download(*_):
+            downloading.set()
+            if not release.wait(5):
+                raise TimeoutError("test did not release image download")
+            return content
+
+        with ThreadPoolExecutor(max_workers=2) as pool, patch.object(image, "Future", ObservedFuture), patch.object(
+            image, "_download_image", side_effect=download,
+        ) as fetch:
+            first = pool.submit(image._get_image, str(path), "poster.jpg", "w342")
+            try:
+                self.assertTrue(downloading.wait(5))
+                second = pool.submit(image._get_image, str(path), "poster.jpg", "w342")
+                self.assertTrue(waiting.wait(5))
+                self.assertFalse(path.exists())
+            finally:
+                release.set()
+            self.assertEqual(first.result(timeout=5), content)
+            self.assertEqual(second.result(timeout=5), content)
+            self.assertEqual(path.read_bytes(), content)
+            self.assertEqual(image._get_image(str(path), "poster.jpg", "w342"), content)
+            fetch.assert_called_once()
+
+    def test_probe_cache_key_changes_when_local_file_is_replaced(self):
+        path = self.root / "film.mkv"
+        path.write_bytes(b"first")
+        initial = probe._normalize_probe_key(str(path))
+        self.assertEqual(initial, probe._normalize_probe_key(str(path)))
+        replacement = self.root / "replacement.mkv"
+        replacement.write_bytes(b"second")
+        replacement.replace(path)
+        self.assertNotEqual(initial, probe._normalize_probe_key(str(path)))
+        self.assertEqual(
+            probe._normalize_probe_key("http://example.test/stream?index=2&timestamp=23"),
+            probe._normalize_probe_key("http://example.test/stream?index=2&timestamp=24"),
+        )
+
     def test_parser_connection_requires_a_recognizable_api_response(self):
         def response(body):
             result = Mock(status=200)
@@ -42,7 +210,7 @@ class BackendRegressionTests(unittest.TestCase):
             context.__exit__ = Mock(return_value=False)
             return context
 
-        with patch("py_modules.core.network.urllib.request.urlopen") as open_url:
+        with patch("py_modules.core.network.urllib.request.OpenerDirector.open") as open_url:
             open_url.return_value = response(b"<html>Not a parser</html>")
             self.assertFalse(ping_jacred("https://example.test"))
             open_url.side_effect = HTTPError("https://example.test", 403, "Forbidden", {}, None)

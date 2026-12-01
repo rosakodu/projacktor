@@ -164,7 +164,8 @@ class Plugin:
         if not self.context:
             self.context = AppContext()
             set_app_context(self.context)
-        sett = load_settings()
+        from py_modules.db.settings_repo import reconcile_settings
+        sett = reconcile_settings()
         await self.context.start(sett)
         if self.server:
             self.server.app_context = self.context
@@ -200,7 +201,7 @@ class Plugin:
         return await self.context.system.ping_sleep_inhibit()
 
     async def get_torrserver_status(self):
-        return self.context.system.get_torrserver_status()
+        return await asyncio.to_thread(self.context.system.get_torrserver_status)
 
     async def drop_stream(self, torrent_hash: str):
         return self.context.system.drop_stream(torrent_hash=torrent_hash)
@@ -324,6 +325,9 @@ class Plugin:
 
     async def get_library(self):
         return await self.context.library.get_library()
+
+    async def get_library_progress(self, download_ids: list[int]):
+        return await asyncio.to_thread(self.context.library.get_library_progress, download_ids)
 
     async def delete_library_item(self, mid: int):
         return await self.context.library.delete_library_item(mid)

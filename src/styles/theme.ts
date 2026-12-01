@@ -17,9 +17,6 @@ export const THEME_STYLES = `
   --ds-danger:         rgba(255, 90, 90, 0.95);
   --ds-danger-soft:    rgba(255, 80, 80, 0.15);
   --ds-warn:           rgba(255, 200, 90, 0.95);
-  --ds-radius-sm:      4px;
-  --ds-radius-md:      6px;
-  --ds-radius-lg:      8px;
 }
 
 /* ───── SteamOS Native Animated Focus Ring (Constraint to Element Inset) ───── */
@@ -42,7 +39,7 @@ export const THEME_STYLES = `
 [class*="_3FIjYetykQsFYR08l1v7Ls"] > div {
   outline-width: 2px !important;
   outline-offset: -2px !important;
-  border-radius: var(--ds-radius-md, 6px) !important;
+  border-radius: 0px !important;
   box-sizing: border-box !important;
 }
 
@@ -437,10 +434,10 @@ body:has(.projacktor-app-playing) [class*="AmbientScreen"] {
 .ds-btn:focus,
 .ds-btn.gpfocus {
   background: rgba(26, 159, 255, 0.25) !important;
-  border-color: #1a9fff !important;
+  border-color: transparent !important;
   color: #fff !important;
-  box-shadow: 0 0 10px rgba(26, 159, 255, 0.5) !important;
-  outline: 2px solid #1a9fff !important;
+  box-shadow: none !important;
+  outline: 2px solid #e6edf7 !important;
   outline-offset: -2px !important;
   position: relative !important;
   z-index: 5 !important;
@@ -471,10 +468,10 @@ body:has(.projacktor-app-playing) [class*="AmbientScreen"] {
 .ds-btn--primary:focus,
 .ds-btn--primary.gpfocus {
   background: #1a9fff !important;
-  border-color: #ffffff !important;
+  border-color: transparent !important;
   color: #fff !important;
-  box-shadow: 0 0 14px rgba(26, 159, 255, 0.75), inset 0 0 0 1px #ffffff !important;
-  outline: 2px solid #ffffff !important;
+  box-shadow: none !important;
+  outline: 2px solid #e6edf7 !important;
   outline-offset: -2px !important;
   position: relative !important;
   z-index: 5 !important;
@@ -492,10 +489,10 @@ body:has(.projacktor-app-playing) [class*="AmbientScreen"] {
 .ds-btn--success.gpfocus,
 .ds-btn--success:hover {
   background: #10b981 !important;
-  border-color: #ffffff !important;
+  border-color: transparent !important;
   color: #fff !important;
-  box-shadow: 0 0 10px rgba(16, 185, 129, 0.45) !important;
-  outline: 2px solid #ffffff !important;
+  box-shadow: none !important;
+  outline: 2px solid #e6edf7 !important;
   outline-offset: -2px !important;
   position: relative !important;
   z-index: 5 !important;
@@ -513,10 +510,10 @@ body:has(.projacktor-app-playing) [class*="AmbientScreen"] {
 .ds-btn--danger.gpfocus,
 .ds-btn--danger:hover {
   background: var(--ds-danger) !important;
-  border-color: #ffffff !important;
+  border-color: transparent !important;
   color: #fff !important;
-  box-shadow: 0 0 8px rgba(225, 29, 72, 0.45) !important;
-  outline: 2px solid #ffffff !important;
+  box-shadow: none !important;
+  outline: 2px solid #e6edf7 !important;
   outline-offset: -2px !important;
   position: relative !important;
   z-index: 5 !important;
@@ -564,10 +561,9 @@ body:has(.projacktor-app-playing) [class*="AmbientScreen"] {
 }
 
 .projacktor-settings-card {
-  background: rgba(255, 255, 255, 0.035) !important;
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  border-radius: 8px !important;
-  padding: 14px 18px !important;
+  background: #171f2a;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 12px 16px;
   box-sizing: border-box !important;
 }
 
@@ -778,7 +774,7 @@ body.projacktor-magicblack-active [class*="_3FIjYetykQsFYR08l1v7Ls"] {
   background: rgba(56, 189, 248, 0.15) !important;
   border-color: #38bdf8 !important;
   color: #ffffff !important;
-  box-shadow: 0 0 10px rgba(56, 189, 248, 0.3) !important;
+  box-shadow: none !important;
 }
 
 /* ───── Bumper L1/R1 Fallback Badge ───── */
@@ -788,7 +784,7 @@ body.projacktor-magicblack-active [class*="_3FIjYetykQsFYR08l1v7Ls"] {
   justify-content: center !important;
   background: rgba(255, 255, 255, 0.12) !important;
   border: 1px solid rgba(255, 255, 255, 0.25) !important;
-  border-radius: 3px !important;
+  border-radius: 0px !important;
   padding: 1px 6px !important;
   font-size: 11px !important;
   font-weight: 700 !important;
@@ -798,13 +794,13 @@ body.projacktor-magicblack-active [class*="_3FIjYetykQsFYR08l1v7Ls"] {
   user-select: none !important;
 }
 
-/* ───── Settings View Controls ───── */
+/* ───── Shared Content Controls ───── */
 .projacktor-content .DialogButton,
 .projacktor-content button {
   color: #ffffff !important;
   background: rgba(255, 255, 255, 0.08) !important;
   border: 1px solid rgba(255, 255, 255, 0.15) !important;
-  border-radius: 6px !important;
+  border-radius: 0px !important;
   transition: all 0.15s ease !important;
 }
 
@@ -822,10 +818,10 @@ body.projacktor-magicblack-active [class*="_3FIjYetykQsFYR08l1v7Ls"] {
 .projacktor-content .ds-btn.gpfocus {
   background: rgba(26, 159, 255, 0.25) !important;
   color: #ffffff !important;
-  border-color: #1a9fff !important;
-  box-shadow: 0 0 12px rgba(26, 159, 255, 0.5) !important;
-  outline: 2px solid #1a9fff !important;
-  outline-offset: 1px !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  outline: 2px solid #e6edf7 !important;
+  outline-offset: -2px !important;
 }
 
 .projacktor-content input,
@@ -833,18 +829,17 @@ body.projacktor-magicblack-active [class*="_3FIjYetykQsFYR08l1v7Ls"] {
   background: rgba(255, 255, 255, 0.06) !important;
   color: #ffffff !important;
   border: 1px solid rgba(255, 255, 255, 0.15) !important;
-  border-radius: 6px !important;
+  border-radius: 0px !important;
 }
 
 .projacktor-content input:focus,
 .projacktor-content .DialogInput:focus,
 .projacktor-content input.gpfocus,
-.projacktor-content .DialogInput.gpfocus,
-.projacktor-content .DialogTextInputBase:focus-within {
-  border-color: #1a9fff !important;
-  box-shadow: 0 0 10px rgba(26, 159, 255, 0.5) !important;
-  outline: 2px solid #1a9fff !important;
-  outline-offset: 1px !important;
+.projacktor-content .DialogInput.gpfocus {
+  border-color: transparent !important;
+  box-shadow: none !important;
+  outline: 2px solid #e6edf7 !important;
+  outline-offset: -2px !important;
 }
 
 /* ───── GamepadTextField Component Styles ───── */
@@ -857,17 +852,21 @@ body.projacktor-magicblack-active [class*="_3FIjYetykQsFYR08l1v7Ls"] {
   box-shadow: none !important;
 }
 
-.projacktor-settings-card input:focus,
-.projacktor-settings-card input.gpfocus,
-.projacktor-settings-card .DialogInput.gpfocus,
-.projacktor-settings-card .projacktor-gamepad-textfield.gpfocus input,
-.projacktor-settings-card .projacktor-gamepad-textfield.gpfocus .DialogInput,
-.projacktor-settings-card .projacktor-gamepad-textfield:focus-within input,
-.projacktor-settings-card .projacktor-gamepad-textfield:focus-within .DialogInput {
-  border-color: #1a9fff !important;
-  box-shadow: 0 0 10px rgba(26, 159, 255, 0.5) !important;
-  outline: 2px solid #1a9fff !important;
-  outline-offset: 1px !important;
+.projacktor-settings :is(input, .DialogInput) {
+  border-radius: 0px !important;
+  background: #101721 !important;
+}
+
+.projacktor-settings :is(input, .DialogInput, .ds-btn):is(:focus, .gpfocus),
+.projacktor-settings .projacktor-gamepad-textfield:is(.gpfocus, :focus-within) :is(input, .DialogInput) {
+  border-color: transparent !important;
+  box-shadow: none !important;
+  outline: 2px solid #e6edf7 !important;
+  outline-offset: -2px !important;
+}
+
+.projacktor-settings .ds-btn:is(:focus, .gpfocus) {
+  background: #33475e !important;
 }
 
 /* ───── Search View Input (Убираем обводку по углам, рамки и свечение у поиска) ───── */
@@ -975,7 +974,7 @@ body.projacktor-magicblack-active [class*="_3FIjYetykQsFYR08l1v7Ls"] {
   font-size: 11px !important;
   font-weight: 600 !important;
   padding: 4px 10px !important;
-  border-radius: 4px !important;
+  border-radius: 0px !important;
   cursor: pointer !important;
   display: inline-flex !important;
   align-items: center !important;
@@ -989,11 +988,11 @@ body.projacktor-magicblack-active [class*="_3FIjYetykQsFYR08l1v7Ls"] {
 .projacktor-clear-hist-btn:focus,
 .projacktor-clear-hist-btn.gpfocus {
   background: #ef4444 !important;
-  border-color: #ffffff !important;
-  outline: 2px solid #ffffff !important;
+  border-color: transparent !important;
+  outline: 2px solid #e6edf7 !important;
   outline-offset: -2px !important;
   color: #ffffff !important;
-  box-shadow: 0 0 10px rgba(239, 68, 68, 0.65) !important;
+  box-shadow: none !important;
 }
 
 /* ───── Search History (Недавние поисковые запросы) ───── */
@@ -1055,56 +1054,56 @@ body.projacktor-magicblack-active [class*="_3FIjYetykQsFYR08l1v7Ls"] {
 .projacktor-search-chip:focus,
 .projacktor-search-chip.gpfocus {
   background: rgba(255, 255, 255, 0.18) !important;
-  border-color: #ffffff !important;
+  border-color: transparent !important;
   color: #ffffff !important;
-  box-shadow: inset 0 0 0 1.5px #ffffff !important;
+  outline: 2px solid #e6edf7 !important;
+  outline-offset: -2px !important;
+  box-shadow: none !important;
 }
 
 /* ───── Projacktor Settings Switch / Toggle ───── */
 .projacktor-toggle-row {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: space-between !important;
-  width: 100% !important;
-  padding: 10px 12px !important;
-  margin: 0 -12px !important;
-  border-radius: 6px !important;
-  user-select: none !important;
-  outline: none !important;
-  transition: background 0.15s ease, box-shadow 0.15s ease !important;
-  box-sizing: border-box !important;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  user-select: none;
+  cursor: pointer;
+  box-sizing: border-box;
 }
 
 .projacktor-toggle-row:hover {
-  background: rgba(255, 255, 255, 0.05) !important;
+  background: #263345;
 }
 
-.projacktor-toggle-row:focus,
-.projacktor-toggle-row.gpfocus {
-  background: rgba(26, 159, 255, 0.15) !important;
-  outline: 2px solid #1a9fff !important;
-  outline-offset: -1px !important;
-  box-shadow: 0 0 10px rgba(26, 159, 255, 0.25) !important;
+.projacktor-settings .projacktor-toggle-row:is(:focus, .gpfocus) {
+  background: #33475e !important;
+  outline: 2px solid #e6edf7 !important;
+  outline-offset: -2px !important;
+  box-shadow: none !important;
 }
 
 .projacktor-toggle-label-wrap {
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 2px !important;
-  flex: 1 !important;
-  padding-right: 16px !important;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  padding-right: 16px;
 }
 
 .projacktor-toggle-title {
-  font-size: 13px !important;
-  font-weight: 700 !important;
-  color: #ffffff !important;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
 }
 
 .projacktor-toggle-desc {
-  font-size: 11px !important;
-  color: rgba(255, 255, 255, 0.5) !important;
-  line-height: 1.4 !important;
+  font-size: 11px;
+  color: #aab8ca;
+  line-height: 1.4;
 }
 
 .projacktor-toggle-btn {
@@ -1125,13 +1124,6 @@ body.projacktor-magicblack-active [class*="_3FIjYetykQsFYR08l1v7Ls"] {
 .projacktor-toggle-btn.active {
   background: #1a9fff !important;
   border-color: #38bdf8 !important;
-}
-
-.projacktor-toggle-row:focus .projacktor-toggle-btn,
-.projacktor-toggle-row.gpfocus .projacktor-toggle-btn,
-.projacktor-toggle-btn.gpfocus,
-.projacktor-toggle-btn:focus {
-  box-shadow: 0 0 0 2px #ffffff !important;
 }
 
 .projacktor-toggle-knob {
@@ -1223,7 +1215,7 @@ body:has(.projacktor-app-root.pj-mode-pointer) #Footer,
   color: rgba(255, 255, 255, 0.75) !important;
   background: rgba(255, 255, 255, 0.05) !important;
   border: 1px solid rgba(255, 255, 255, 0.1) !important;
-  border-radius: 4px !important;
+  border-radius: 0px !important;
   cursor: pointer !important;
   white-space: nowrap !important;
   flex-shrink: 0 !important;
@@ -1245,14 +1237,14 @@ body:has(.projacktor-app-root.pj-mode-pointer) #Footer,
 .projacktor-filter-chip.gpfocus {
   background: rgba(255, 255, 255, 0.18) !important;
   color: #ffffff !important;
-  outline: 2px solid var(--ds-border-focus) !important;
+  outline: 2px solid #e6edf7 !important;
   outline-offset: -2px !important;
 }
 .projacktor-filter-chip.active:focus,
 .projacktor-filter-chip.active.gpfocus {
   background: var(--ds-accent) !important;
   color: #fff !important;
-  outline: 2px solid #fff !important;
+  outline: 2px solid #e6edf7 !important;
   outline-offset: -2px !important;
 }
 

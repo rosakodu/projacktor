@@ -1,7 +1,9 @@
 import os
 import json
-import shutil
+import tempfile
+import stat
 import sqlite3
+from contextlib import closing
 from typing import Optional, List, Dict, Any
 
 from .connection import (
@@ -37,11 +39,8 @@ def db_get_setting(key: str, default: str = "") -> str:
         return default
     try:
         with DB_LOCK:
-            conn = sqlite3.connect(DB_PATH, timeout=5.0)
-            cursor = conn.cursor()
-            cursor.execute("CREATE TABLE IF NOT EXISTS plugin_settings (key TEXT PRIMARY KEY, value TEXT, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)")
-            row = cursor.execute("SELECT value FROM plugin_settings WHERE key = ?", (key,)).fetchone()
-            conn.close()
+            with closing(sqlite3.connect(DB_PATH, timeout=5.0)) as conn:
+                row = conn.execute("SELECT value FROM plugin_settings WHERE key = ?", (key,)).fetchone()
             if row and row[0] is not None:
                 return str(row[0])
     except Exception as e:
@@ -50,36 +49,35 @@ def db_get_setting(key: str, default: str = "") -> str:
 
 
 def db_set_setting(key: str, value: str):
-    """Inserts or updates a setting in the plugin_settings SQLite table."""
+    _write_db_settings({key: value})
+
+
+def _write_db_settings(settings: dict) -> None:
     try:
         os.makedirs(os.path.dirname(os.path.abspath(DB_PATH)), exist_ok=True)
-        with DB_LOCK:
-            conn = sqlite3.connect(DB_PATH, timeout=5.0)
-            cursor = conn.cursor()
-            cursor.execute("CREATE TABLE IF NOT EXISTS plugin_settings (key TEXT PRIMARY KEY, value TEXT, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)")
-            cursor.execute(
+        with DB_LOCK, closing(sqlite3.connect(DB_PATH, timeout=5.0)) as conn, conn:
+            conn.execute("CREATE TABLE IF NOT EXISTS plugin_settings (key TEXT PRIMARY KEY, value TEXT, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)")
+            conn.executemany(
                 "INSERT INTO plugin_settings (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) "
-                "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP",
-                (key, str(value) if value is not None else "")
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP "
+                "WHERE plugin_settings.value IS NOT excluded.value",
+                [(key, str(value) if value is not None else "") for key, value in settings.items()],
             )
-            conn.commit()
-            conn.close()
     except Exception as e:
-        logger.debug(f"db_set_setting error for {key}: {e}")
+        logger.warning(f"Failed to mirror settings to DB: {e}")
+        raise
 
 
 def db_get_all_settings() -> Dict[str, str]:
     """Returns all settings from plugin_settings as a dictionary."""
     res = {}
     try:
-        with DB_LOCK:
-            conn = sqlite3.connect(DB_PATH, timeout=5.0)
-            cursor = conn.cursor()
-            cursor.execute("CREATE TABLE IF NOT EXISTS plugin_settings (key TEXT PRIMARY KEY, value TEXT, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)")
-            for row in cursor.execute("SELECT key, value FROM plugin_settings").fetchall():
-                if row and row[0]:
-                    res[row[0]] = row[1]
-            conn.close()
+        if not os.path.isfile(DB_PATH):
+            return res
+        with DB_LOCK, closing(sqlite3.connect(DB_PATH, timeout=5.0)) as conn:
+            for key, value in conn.execute("SELECT key, value FROM plugin_settings"):
+                if key:
+                    res[key] = value
     except Exception as e:
         logger.debug(f"db_get_all_settings error: {e}")
     return res
@@ -105,6 +103,11 @@ def _read_settings_file(path: str) -> Optional[dict]:
 
 
 def load_settings() -> dict:
+    with DB_LOCK:
+        return _load_settings()
+
+
+def _load_settings() -> dict:
     """
     Loads settings from settings.json, backup candidates, and SQLite DB.
     Performs multi-location disaster recovery and synchronizes stores.
@@ -124,6 +127,7 @@ def load_settings() -> dict:
         if "haptic_feedback_enabled" in primary_data:
             has_haptic_field = True
 
+    recovered = primary_data or {}
     candidates = _get_all_settings_candidates()
 
     # 1b. Если основной файл поврежден — восстанавливаем настройки целиком из бэкапов
@@ -133,6 +137,7 @@ def load_settings() -> dict:
                 continue
             cand_data = _read_settings_file(cand)
             if cand_data and isinstance(cand_data, dict):
+                recovered = cand_data
                 merged.update(cand_data)
                 loaded_any = True
                 if "sound_effects_enabled" in cand_data:
@@ -148,6 +153,7 @@ def load_settings() -> dict:
                 if db_all:
                     parsed = json.loads(db_all)
                     if isinstance(parsed, dict) and parsed:
+                        recovered = parsed
                         merged.update(parsed)
                         loaded_any = True
                         if "sound_effects_enabled" in parsed:
@@ -158,7 +164,7 @@ def load_settings() -> dict:
                 pass
 
     # 2. Если файл отсутствует или ссылка на парсер пустая — ищем по резервным и официальным копиям
-    if not merged.get("jacred_url"):
+    if "jacred_url" not in recovered and not merged.get("jacred_url"):
         for cand in candidates:
             if cand == SETTINGS_PATH:
                 continue
@@ -171,7 +177,7 @@ def load_settings() -> dict:
                     break
 
     # 3. Если ссылка всё ещё не найдена — проверяем таблицу настроек внутри SQLite базы данных
-    if not merged.get("jacred_url"):
+    if "jacred_url" not in recovered and not merged.get("jacred_url"):
         try:
             db_url = db_get_setting("jacred_url", "")
             if db_url:
@@ -183,34 +189,14 @@ def load_settings() -> dict:
             logger.debug(f"Error querying db for jacred_url: {e}")
 
     # 4. Проверяем путь загрузок (при необходимости восстанавливаем из альтернативных мест)
-    if not loaded_any or not merged.get("download_path") or merged.get("download_path") == DEFAULT_SETTINGS.get("download_path"):
-        for cand in candidates:
-            cand_data = _read_settings_file(cand)
-            if cand_data and cand_data.get("download_path"):
-                merged["download_path"] = cand_data["download_path"]
+    if not recovered.get("download_path"):
+        for candidate in candidates:
+            path = (_read_settings_file(candidate) or {}).get("download_path")
+            if path:
+                merged["download_path"] = path
                 break
-        if not merged.get("download_path") or merged.get("download_path") == DEFAULT_SETTINGS.get("download_path"):
-            try:
-                db_dp = db_get_setting("download_path", "")
-                if db_dp:
-                    merged["download_path"] = db_dp
-            except Exception:
-                pass
-
-    # Если текущий download_path пустой или не существует, но существует альтернативный каталог с медиафайлами — переключаемся на него
-    cur_dp = os.path.realpath(os.path.expanduser(merged.get("download_path", "")))
-    has_files = os.path.isdir(cur_dp) and bool(os.listdir(cur_dp))
-    if not has_files:
-        for alt_cand in [
-            os.path.join(get_user_home(), "Movies", "Projacktor"),
-            os.path.join(get_user_home(), "Videos", "Projacktor"),
-            os.path.join(get_user_home(), "Video", "Projactor"),
-        ]:
-            real_alt = os.path.realpath(alt_cand)
-            if os.path.isdir(real_alt) and bool(os.listdir(real_alt)):
-                merged["download_path"] = real_alt
-                logger.info(f"Auto-selected existing download_path with media: {real_alt}")
-                break
+        else:
+            merged["download_path"] = db_get_setting("download_path") or DEFAULT_SETTINGS["download_path"]
 
     if merged.get("tmdb_api_key") == "aa86d1a6876222de71c258408e1a4ed3":
         merged["tmdb_api_key"] = DEFAULT_SETTINGS["tmdb_api_key"]
@@ -234,19 +220,75 @@ def load_settings() -> dict:
             merged["sound_effects_enabled"] and merged["haptic_feedback_enabled"]
         )
 
-    # Синхронизируем настройки во все хранилища (включая Decky dir и SQLite)
-    save_settings(merged)
+    if (loaded_any or merged != DEFAULT_SETTINGS) and merged != primary_data:
+        save_settings(merged)
     return merged
 
 
+def _secure_fd(fd, mode):
+    info = os.fstat(fd)
+    if os.geteuid() == 0:
+        owner = os.stat(get_user_home())
+        if (info.st_uid, info.st_gid) != (owner.st_uid, owner.st_gid):
+            os.fchown(fd, owner.st_uid, owner.st_gid)
+    if stat.S_IMODE(info.st_mode) != mode:
+        os.fchmod(fd, mode)
+
+
+def _write_json(path, data):
+    directory = os.path.dirname(path)
+    os.makedirs(directory, mode=0o700, exist_ok=True)
+    if _read_settings_file(path) == data and not os.path.islink(path):
+        return
+    with tempfile.NamedTemporaryFile(mode="w", dir=directory, delete=False, encoding="utf-8") as file:
+        try:
+            _secure_fd(file.fileno(), 0o600)
+            json.dump(data, file, indent=4)
+            file.flush()
+            os.replace(file.name, path)
+        finally:
+            if os.path.exists(file.name):
+                os.unlink(file.name)
+
+
+def reconcile_settings():
+    with DB_LOCK:
+        for directory in {CONFIG_DIR, DECKY_SETTINGS_DIR}:
+            try:
+                os.makedirs(directory, mode=0o700, exist_ok=True)
+                for path, mode in [(directory, 0o700), (os.path.join(directory, "settings.json"), 0o600),
+                                   (os.path.join(directory, "settings.json.bak"), 0o600)]:
+                    try:
+                        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+                    except FileNotFoundError:
+                        continue
+                    try:
+                        _secure_fd(fd, mode)
+                    finally:
+                        os.close(fd)
+            except OSError as error:
+                if directory == CONFIG_DIR:
+                    raise
+                logger.warning(f"Settings mirror permissions: {error}")
+        settings = load_settings()
+        if _read_settings_file(SETTINGS_PATH):
+            save_settings(settings)
+        return settings
+
+
 def save_settings(settings: Any) -> None:
+    with DB_LOCK:
+        _save_settings(settings)
+
+
+def _save_settings(settings: Any) -> None:
     """
     Atomically saves settings to settings.json, creates .bak, mirrors to Decky settings dir,
     and saves key values to plugin_settings SQLite table.
     """
-    os.makedirs(CONFIG_DIR, exist_ok=True)
+    os.makedirs(CONFIG_DIR, mode=0o700, exist_ok=True)
     try:
-        os.makedirs(DECKY_SETTINGS_DIR, exist_ok=True)
+        os.makedirs(DECKY_SETTINGS_DIR, mode=0o700, exist_ok=True)
     except Exception:
         pass
 
@@ -271,7 +313,7 @@ def save_settings(settings: Any) -> None:
         current["haptic_feedback_enabled"] = bool(current["haptic_and_sound_enabled"])
 
     # Если в файлах не было ссылки на парсер, подтягиваем из базы данных
-    if not current.get("jacred_url"):
+    if "jacred_url" not in (data or {}):
         try:
             db_url = db_get_setting("jacred_url", "")
             if db_url:
@@ -299,6 +341,8 @@ def save_settings(settings: Any) -> None:
             )
 
         for k, v in settings.items():
+            if k == "_force_clear":
+                continue
             if v is not None:
                 # Защита от случайного стирания jacred_url
                 if k == "jacred_url" and not str(v).strip() and current.get("jacred_url") and not settings.get("_force_clear"):
@@ -318,45 +362,38 @@ def save_settings(settings: Any) -> None:
     if "jacred_url" in current and current["jacred_url"]:
         current["jacred_url"] = normalize_jacred_url(current.get("jacred_url"))
 
-    def _write_atomic(target_path: str):
+    force_clear = bool(isinstance(settings, dict) and settings.get("_force_clear") and settings.get("jacred_url") == "")
+    current.pop("_force_clear", None)
+    _write_json(SETTINGS_PATH, current)
+    failures = []
+    mirrors = [SETTINGS_PATH + ".bak", DECKY_SETTINGS_PATH, DECKY_SETTINGS_PATH + ".bak"]
+    for path in dict.fromkeys(mirrors):
         try:
-            d = os.path.dirname(target_path)
-            os.makedirs(d, exist_ok=True)
-            tmp_path = target_path + ".tmp"
-            with open(tmp_path, 'w', encoding='utf-8') as f:
-                json.dump(current, f, indent=4)
-            os.replace(tmp_path, target_path)
-            try:
-                if current.get("jacred_url") or not os.path.exists(target_path + ".bak"):
-                    shutil.copy2(target_path, target_path + ".bak")
-            except Exception:
-                pass
-            try:
-                os.chmod(target_path, 0o666)
-                if os.path.exists(target_path + ".bak"):
-                    os.chmod(target_path + ".bak", 0o666)
-                os.chmod(d, 0o777)
-            except Exception:
-                pass
-        except Exception as e:
-            logger.warning(f"Failed to write settings to {target_path}: {e}")
+            _write_json(path, current)
+        except OSError as error:
+            logger.warning(f"Settings mirror {path}: {error}")
+            failures.append(error)
+    if force_clear:
+        legacy = set(_get_all_settings_candidates()) - set(mirrors) - {SETTINGS_PATH}
+        for path in legacy | {name + ".bak" for name in legacy}:
+            old = _read_settings_file(path)
+            if old and old.get("jacred_url"):
+                try:
+                    _write_json(path, {**old, "jacred_url": ""})
+                except OSError as error:
+                    failures.append(error)
 
-    # 1. Запись в основной путь ~/.config/projacktor/settings.json
-    _write_atomic(SETTINGS_PATH)
-
-    # 2. Зеркалирование в официальную папку настроек Decky ~/homebrew/settings/Projacktor/settings.json
-    if DECKY_SETTINGS_PATH != SETTINGS_PATH:
-        _write_atomic(DECKY_SETTINGS_PATH)
-
-    # 3. Дублирование в SQLite базу данных
+    # Commit the mirrors in a single transaction.
+    mirrored = {
+        key: "1" if current.get(key) else "0"
+        for key in ("sound_effects_enabled", "haptic_feedback_enabled", "haptic_and_sound_enabled")
+    }
+    for key in ("jacred_url", "download_path"):
+        mirrored[key] = current.get(key, "")
+    mirrored["all_settings"] = json.dumps(current, sort_keys=True)
     try:
-        if current.get("jacred_url"):
-            db_set_setting("jacred_url", current["jacred_url"])
-        if current.get("download_path"):
-            db_set_setting("download_path", current["download_path"])
-        db_set_setting("sound_effects_enabled", "1" if current.get("sound_effects_enabled") else "0")
-        db_set_setting("haptic_feedback_enabled", "1" if current.get("haptic_feedback_enabled") else "0")
-        db_set_setting("haptic_and_sound_enabled", "1" if current.get("haptic_and_sound_enabled") else "0")
-        db_set_setting("all_settings", json.dumps(current))
-    except Exception as e:
-        logger.debug(f"Failed to mirror settings to DB: {e}")
+        _write_db_settings(mirrored)
+    except (OSError, sqlite3.Error) as error:
+        failures.append(error)
+    if force_clear and failures:
+        raise failures[0]

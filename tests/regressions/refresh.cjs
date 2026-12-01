@@ -7,7 +7,8 @@ const ts = require("typescript");
 function loadModule(path, dependencies, globals = {}) {
   const exports = {};
   const { outputText } = ts.transpileModule(readFileSync(path, "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS },
+    fileName: path,
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   });
   vm.runInNewContext(outputText, { exports, require: (name) => dependencies[name], ...globals });
   return exports;
@@ -25,7 +26,7 @@ function hookHarness() {
       },
       useState(initial) {
         const slot = index++;
-        slots[slot] ??= { value: initial };
+        slots[slot] ??= { value: typeof initial === "function" ? initial() : initial };
         return [slots[slot].value, (value) => { slots[slot].value = value; }];
       },
       useCallback(callback) {
@@ -132,6 +133,7 @@ test("TMDB search and mixed discovery surface failed or malformed responses", as
 test("library refresh serializes RPCs, preserves data on failure and polls visible active downloads", async () => {
   const harness = hookHarness();
   const requests = [];
+  const progressRequests = [];
   const timers = new Map();
   let nextTimer = 0;
   const doc = new EventTarget();
@@ -139,11 +141,18 @@ test("library refresh serializes RPCs, preserves data on failure and polls visib
   const { useLibraryRefresh } = loadModule("src/hooks/useLibraryRefresh.ts", {
     react: harness.react,
     "../runtime/activeDoc": { getActiveDocument: () => doc },
-    "../api": { rpcGetLibrary: () => {
-      const request = deferred();
-      requests.push(request);
-      return request.promise;
-    } },
+    "../api": {
+      rpcGetLibrary: () => {
+        const request = deferred();
+        requests.push(request);
+        return request.promise;
+      },
+      rpcGetLibraryProgress: (ids) => {
+        const request = deferred();
+        progressRequests.push({ ...request, ids });
+        return request.promise;
+      },
+    },
   }, {
     setTimeout(callback, delay) {
       assert.equal(delay, 1500);
@@ -165,7 +174,7 @@ test("library refresh serializes RPCs, preserves data on failure and polls visib
   render().refreshLibrary();
   render().refreshLibrary();
   assert.equal(requests.length, 2);
-  const active = [{ download_status: "queued" }];
+  const active = [{ id: 1, title: "Series", download_id: 7, download_status: "downloading", file_count: 0 }];
   requests[1].resolve(active);
   await flush();
   assert.equal(render().libraryError, false);
@@ -180,10 +189,25 @@ test("library refresh serializes RPCs, preserves data on failure and polls visib
   const [[timerId, poll]] = timers;
   timers.delete(timerId);
   poll();
-  assert.equal(requests.length, 4);
-  requests[3].resolve([{ download_status: "downloading" }]);
+  assert.equal(requests.length, 3);
+  assert.equal(progressRequests.length, 1);
+  assert.equal(progressRequests[0].ids.join(), "7");
+  progressRequests[0].resolve([{ ...active[0], download_progress: 42, download_speed: 120 }]);
   await flush();
   assert.equal(render().libraryError, false);
+  assert.equal(render().library[0].download_progress, 42);
+  assert.equal(render().library[0].title, "Series");
+  assert.equal(timers.size, 1);
+
+  const [[secondTimer, secondPoll]] = timers;
+  timers.delete(secondTimer);
+  secondPoll();
+  progressRequests[1].resolve([{ ...active[0], file_count: 1 }]);
+  await flush();
+  assert.equal(requests.length, 4);
+  requests[3].resolve([{ ...active[0], file_count: 1, downloaded_episodes_count: 1 }]);
+  await flush();
+  assert.equal(render().library[0].downloaded_episodes_count, 1);
   assert.equal(timers.size, 1);
 
   doc.hidden = true;
@@ -192,10 +216,68 @@ test("library refresh serializes RPCs, preserves data on failure and polls visib
   doc.hidden = false;
   doc.dispatchEvent(new Event("visibilitychange"));
   assert.equal(requests.length, 5);
-  requests[4].resolve([]);
+  const partiallyDownloaded = { ...active[0], file_count: 1, downloaded_episodes_count: 1 };
+  requests[4].resolve([partiallyDownloaded]);
+  await flush();
+  const [[completionTimer, pollCompletion]] = timers;
+  timers.delete(completionTimer);
+  pollCompletion();
+  progressRequests[2].resolve([{ ...partiallyDownloaded, download_status: "completed" }]);
+  await flush();
+  assert.equal(requests.length, 6);
+  requests[5].resolve([{ ...partiallyDownloaded, download_status: "completed" }]);
   await flush();
   assert.equal(render().libraryError, false);
-  assert.equal(render().library.length, 0);
+  assert.equal(render().library[0].download_status, "completed");
   assert.equal(timers.size, 0);
+  harness.dispose();
+});
+
+test("settings show drives independently and report failed checks and saves", async () => {
+  const harness = hookHarness();
+  const status = deferred();
+  const saved = [];
+  const noopSubscription = () => () => {};
+  const jsx = (type, props) => ({ type, props });
+  const { SettingsView } = loadModule("src/views/SettingsView.tsx", {
+    react: { ...harness.react, memo: (component) => component },
+    "react/jsx-runtime": { jsx, jsxs: jsx },
+    "@decky/ui": {}, "react-icons/fa": {}, "../components": {},
+    "../api": {
+      rpcGetSettings: async () => ({ download_path: "/movies" }),
+      rpcGetStorageDrives: async () => [{ id: "internal", path: "/movies", free: 123 }],
+      rpcGetTorrServerStatus: () => status.promise,
+      rpcSaveSettings: async () => false,
+      rpcCheckJacred: async () => false,
+      formatBytes: String,
+    },
+    "../i18n": { useI18n: () => ({ t: String }) },
+    "../runtime/userSettings": { subscribeUserSettings: noopSubscription, getUserSettings: () => ({}) },
+    "../runtime/controllerInput": { subscribeControllerInput: noopSubscription },
+    "../runtime/activeDoc": { getActiveDocument: () => null, getActiveWindow: () => null },
+  }, { setTimeout: () => 1, clearTimeout() {}, URL, console: { error() {} } });
+  function nodes(node) {
+    if (Array.isArray(node)) return node.flatMap(nodes);
+    if (!node?.props) return [node];
+    return [node, ...nodes(node.props.children)];
+  }
+  const render = () => nodes(harness.render(() => SettingsView({
+    parserUrl: "https://parser.example", parserConnected: false, onParserSaved: (url) => saved.push(url),
+  })));
+  render();
+  await flush();
+  const tree = render();
+  assert.ok(tree.includes("internalStorage"));
+  assert.ok(tree.includes("checking"));
+  await tree.find((node) => node?.props?.onSubmit).props.onSubmit();
+  assert.ok(render().includes("parserConnectionError"));
+  assert.deepEqual(saved, []);
+  await tree.find((node) => node?.props?.children === "save").props.onClick();
+  status.reject(new Error("offline"));
+  await flush();
+  const failed = render();
+  assert.ok(failed.includes("statusUnavailable"));
+  assert.ok(failed.includes("pathSaveError"));
+  assert.ok(!failed.includes("saved"));
   harness.dispose();
 });

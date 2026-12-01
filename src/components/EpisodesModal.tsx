@@ -37,7 +37,6 @@ const modalBtnStyle: React.CSSProperties = {
   justifyContent: "center",
   boxSizing: "border-box",
   whiteSpace: "nowrap",
-  borderRadius: "var(--ds-radius-sm, 4px)",
   textAlign: "center",
 };
 

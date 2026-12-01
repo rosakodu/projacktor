@@ -1,12 +1,19 @@
 """Image proxy and caching handler for /api/image."""
 
 import os
+import tempfile
+from concurrent.futures import Future
+from threading import Lock
 import urllib.parse
 import urllib.request
 
 from ..core.env import CONFIG_DIR, logger
 from ..core.network import get_ssl_context
 from ..clients.tmdb import get_tmdb_image_urls
+
+
+_IMAGE_LOCK = Lock()
+_IMAGE_REQUESTS: dict[str, Future] = {}
 
 
 def _detect_ctype(data: bytes, name: str) -> str:
@@ -39,19 +46,87 @@ def handle_image_proxy(handler, path="", query=None):
         handler.end_headers()
         return
 
+    sizes = {"w45", "w92", "w154", "w185", "w300", "w342", "w500", "w780", "w1280", "h632", "original"}
+    if size not in sizes or os.path.basename(img_path) in {"", ".", ".."}:
+        handler.send_error(400)
+        return
     if img_path.lower().endswith('.svg'):
         size = 'original'
 
     cache_dir = os.path.join(CONFIG_DIR, "cache", "images", size)
-    os.makedirs(cache_dir, exist_ok=True)
-    local_file = os.path.join(cache_dir, os.path.basename(img_path))
-
-    if os.path.isfile(local_file) and os.path.getsize(local_file) > 50:
-        with open(local_file, 'rb') as f:
-            content = f.read()
+    local_file = os.path.abspath(os.path.join(cache_dir, os.path.basename(img_path)))
+    root = os.path.abspath(os.path.join(CONFIG_DIR, "cache", "images"))
+    if os.path.commonpath((root, os.path.realpath(local_file))) != root:
+        handler.send_error(400)
+        return
+    content = _get_image(local_file, img_path, size)
+    if content:
         _send_image(handler, content, _detect_ctype(content, img_path))
         return
 
+    handler.send_response(404)
+    handler.send_cors_headers()
+    handler.send_header('Content-Type', 'text/plain')
+    handler.end_headers()
+    handler.wfile.write(b'Image not found')
+
+
+def _get_image(local_file: str, img_path: str, size: str) -> bytes | None:
+    with _IMAGE_LOCK:
+        future = _IMAGE_REQUESTS.get(local_file)
+        if future is None:
+            future = Future()
+            _IMAGE_REQUESTS[local_file] = future
+            leader = True
+        else:
+            leader = False
+
+    if not leader:
+        return future.result()
+
+    try:
+        try:
+            with open(local_file, 'rb') as cached:
+                content = cached.read()
+                if len(content) > 50:
+                    future.set_result(content)
+                    return content
+        except OSError:
+            pass
+        content = _download_image(img_path, size)
+        if content:
+            _cache_image(local_file, content)
+        future.set_result(content)
+        return content
+    except Exception as error:
+        future.set_exception(error)
+        raise
+    finally:
+        with _IMAGE_LOCK:
+            del _IMAGE_REQUESTS[local_file]
+
+
+def _cache_image(local_file: str, content: bytes) -> None:
+    directory = os.path.dirname(local_file)
+    temporary = None
+    try:
+        os.makedirs(directory, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=directory, delete=False) as file:
+            temporary = file.name
+            file.write(content)
+        os.replace(temporary, local_file)
+        temporary = None
+    except OSError:
+        pass
+    finally:
+        if temporary is not None:
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
+
+
+def _download_image(img_path: str, size: str) -> bytes | None:
     content = None
     ctx = get_ssl_context()
     for target_url in get_tmdb_image_urls(img_path, size):
@@ -70,20 +145,7 @@ def handle_image_proxy(handler, path="", query=None):
         except Exception as e:
             logger.warning(f"Failed to fetch image {target_url}: {e}")
 
-    if content and len(content) > 50:
-        try:
-            with open(local_file, 'wb') as f:
-                f.write(content)
-        except Exception:
-            pass
-        _send_image(handler, content, _detect_ctype(content, img_path))
-        return
-
-    handler.send_response(404)
-    handler.send_cors_headers()
-    handler.send_header('Content-Type', 'text/plain')
-    handler.end_headers()
-    handler.wfile.write(b'Image not found')
+    return content if content and len(content) > 50 else None
 
 
 def _send_image(handler, content: bytes, ctype: str):

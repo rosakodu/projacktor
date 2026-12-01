@@ -123,9 +123,10 @@ div:has(> .projacktor-modal-root) {
 .projacktor-torrent-item:focus,
 .projacktor-torrent-item.gpfocus {
   background: var(--ds-surface-hi) !important;
-  border-color: #ffffff !important;
-  outline: none !important;
-  box-shadow: inset 0 0 0 2px #ffffff !important;
+  border-color: transparent !important;
+  outline: 2px solid #e6edf7 !important;
+  outline-offset: -2px !important;
+  box-shadow: none !important;
   transform: none !important;
 }
 
@@ -270,8 +271,9 @@ div:has(> .projacktor-modal-root) {
 
 .projacktor-sort-pill.gpfocus,
 .projacktor-sort-pill:focus {
-  outline: none !important;
-  box-shadow: inset 0 0 0 1.5px #ffffff !important;
+  outline: 2px solid #e6edf7 !important;
+  outline-offset: -2px !important;
+  box-shadow: none !important;
   background: rgba(255, 255, 255, 0.25) !important;
   color: #fff !important;
   transform: none !important;
@@ -279,8 +281,9 @@ div:has(> .projacktor-modal-root) {
 
 .projacktor-sort-pill--active.gpfocus,
 .projacktor-sort-pill--active:focus {
-  outline: none !important;
-  box-shadow: inset 0 0 0 1.5px #ffffff !important;
+  outline: 2px solid #e6edf7 !important;
+  outline-offset: -2px !important;
+  box-shadow: none !important;
   background: #1a9fff !important;
   color: #fff !important;
   transform: none !important;
@@ -380,9 +383,10 @@ div:has(> .projacktor-modal-root) {
 .projacktor-icon-btn:focus,
 .projacktor-icon-btn.gpfocus {
   background: var(--ds-surface-hi) !important;
-  border-color: #ffffff !important;
-  outline: none !important;
-  box-shadow: inset 0 0 0 1.5px #ffffff !important;
+  border-color: transparent !important;
+  outline: 2px solid #e6edf7 !important;
+  outline-offset: -2px !important;
+  box-shadow: none !important;
   transform: none !important;
 }
 
@@ -427,7 +431,6 @@ div:has(> .projacktor-modal-root) {
 }
 
 .projacktor-torrent-card:focus-within {
-  border-color: rgba(255, 255, 255, 0.4) !important;
   background: var(--ds-surface-hi) !important;
 }
 
@@ -468,9 +471,10 @@ div:has(> .projacktor-modal-root) {
 .projacktor-torrent-ep-row:focus,
 .projacktor-torrent-ep-row.gpfocus {
   background: var(--ds-surface-hi) !important;
-  border-color: #ffffff !important;
-  box-shadow: inset 0 0 0 1.5px #ffffff !important;
-  outline: none !important;
+  border-color: transparent !important;
+  outline: 2px solid #e6edf7 !important;
+  outline-offset: -2px !important;
+  box-shadow: none !important;
 }
 
 .projacktor-torrent-ep-title {
@@ -485,9 +489,9 @@ div:has(> .projacktor-modal-root) {
 
 .projacktor-torrent-retry-btn:focus,
 .projacktor-torrent-retry-btn.gpfocus {
-  outline: 2px solid #ffffff !important;
-  outline-offset: -1px !important;
-  box-shadow: 0 0 10px rgba(26, 159, 255, 0.7) !important;
+  outline: 2px solid #e6edf7 !important;
+  outline-offset: -2px !important;
+  box-shadow: none !important;
   background: var(--ds-accent, #1a9fff) !important;
   color: #fff !important;
   position: relative !important;

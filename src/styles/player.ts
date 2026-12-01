@@ -1,9 +1,9 @@
 export const PLAYER_STYLES = `
-/* ───── Video Player High-Contrast Focus (Steam Deck Signature Blue) ───── */
+/* ───── Video Player Focus ───── */
 .projacktor-player-fullscreen .ds-btn {
   transition: all 0.15s cubic-bezier(0.2, 0.9, 0.4, 1.1) !important;
   border: 1px solid rgba(255, 255, 255, 0.2) !important;
-  border-radius: 4px !important;
+  border-radius: 0 !important;
 }
 
 .projacktor-player-fullscreen .ds-btn:focus,
@@ -11,12 +11,11 @@ export const PLAYER_STYLES = `
 .projacktor-player-fullscreen .ds-btn--primary:focus,
 .projacktor-player-fullscreen .ds-btn--primary.gpfocus {
   background: #1a9fff !important;
-  border-color: #ffffff !important;
+  border-color: transparent !important;
   color: #ffffff !important;
-  box-shadow: 0 0 16px rgba(26, 159, 255, 0.85), inset 0 0 0 1.5px #ffffff !important;
-  outline: 2px solid #60baff !important;
-  outline-offset: 2px !important;
-  transform: scale(1.12) !important;
+  box-shadow: none !important;
+  outline: 2px solid #e6edf7 !important;
+  outline-offset: -2px !important;
   z-index: 10 !important;
 }
 
@@ -26,7 +25,6 @@ export const PLAYER_STYLES = `
 .projacktor-player-fullscreen .ds-btn--primary.gpfocus svg {
   fill: #ffffff !important;
   color: #ffffff !important;
-  filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.9)) !important;
 }
 
 /* ───── Video Player Controls Hidden (Suppresses All Focus Highlights) ───── */
@@ -53,7 +51,7 @@ export const PLAYER_STYLES = `
 
 /* ───── Video Player Dropdown Menus Focus ───── */
 .projacktor-player-dropdown-menu .ds-btn {
-  border-radius: 4px !important;
+  border-radius: 0 !important;
   transition: background 0.12s ease, border-color 0.12s ease, transform 0.12s ease !important;
 }
 
@@ -61,12 +59,11 @@ export const PLAYER_STYLES = `
 .projacktor-player-dropdown-menu .ds-btn.gpfocus,
 .projacktor-player-dropdown-menu .ds-btn.active-nav {
   background: #1a9fff !important;
-  border-color: #ffffff !important;
+  border-color: transparent !important;
   color: #ffffff !important;
-  box-shadow: 0 0 12px rgba(26, 159, 255, 0.75), inset 0 0 0 1px #ffffff !important;
-  outline: 2px solid #60baff !important;
-  outline-offset: 1px !important;
-  transform: scale(1.02) !important;
+  box-shadow: none !important;
+  outline: 2px solid #e6edf7 !important;
+  outline-offset: -2px !important;
 }
 
 .projacktor-player-dropdown-menu .ds-btn:focus svg,
@@ -199,7 +196,7 @@ video::cue,
   font-weight: 600 !important;
   line-height: 1.35 !important;
   padding: clamp(3px, 0.4vh, 8px) clamp(10px, 1.1vw, 24px) !important;
-  border-radius: clamp(5px, 0.6vh, 12px) !important;
+  border-radius: 0 !important;
   text-shadow: 0 2px 4px rgba(0, 0, 0, 0.95), 0 0 2px #000 !important;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5) !important;
   white-space: pre-wrap !important;
@@ -215,7 +212,7 @@ video::cue,
   gap: 10px !important;
   background: rgba(0, 0, 0, 0.82) !important;
   padding: 10px 16px !important;
-  border-radius: 8px !important;
+  border-radius: 0 !important;
   z-index: 100 !important;
   pointer-events: none !important;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6) !important;
@@ -225,14 +222,14 @@ video::cue,
   width: 100px !important;
   height: 6px !important;
   background: rgba(255, 255, 255, 0.15) !important;
-  border-radius: 3px !important;
+  border-radius: 0 !important;
   overflow: hidden !important;
 }
 
 .projacktor-volume-bar-fill {
   height: 100% !important;
   background: var(--ds-accent, #1a9fff) !important;
-  border-radius: 3px !important;
+  border-radius: 0 !important;
   transition: width 0.08s ease !important;
 }
 
@@ -246,7 +243,7 @@ video::cue,
   gap: 10px !important;
   background: rgba(0, 0, 0, 0.82) !important;
   padding: 10px 16px !important;
-  border-radius: 8px !important;
+  border-radius: 0 !important;
   z-index: 100 !important;
   pointer-events: none !important;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6) !important;
@@ -256,13 +253,13 @@ video::cue,
   width: 100px !important;
   height: 6px !important;
   background: rgba(255, 255, 255, 0.15) !important;
-  border-radius: 3px !important;
+  border-radius: 0 !important;
   overflow: hidden !important;
 }
 
 .projacktor-zoom-bar-fill {
   height: 100% !important;
-  border-radius: 3px !important;
+  border-radius: 0 !important;
   transition: width 0.08s ease !important;
 }
 `;

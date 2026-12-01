@@ -215,6 +215,19 @@ def get_steam_language() -> str:
     return "ru"
 
 
+def ensure_download_directory(path: str) -> None:
+    real = os.path.realpath(os.path.expanduser(path))
+    if real.startswith("/run/media/"):
+        parent = real
+        while parent != "/run/media" and not os.path.ismount(parent):
+            parent = os.path.dirname(parent)
+        if parent == "/run/media":
+            raise OSError("Download drive is unavailable")
+    os.makedirs(real, exist_ok=True)
+    if not os.access(real, os.W_OK | os.X_OK):
+        raise PermissionError(real)
+
+
 def get_available_storage_drives() -> List[Dict]:
     """
     Detects available internal and external storage drives (SSD + MicroSD cards in /run/media).

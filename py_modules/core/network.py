@@ -1,4 +1,5 @@
 import json
+import time
 import ssl
 import re
 import urllib.request
@@ -15,20 +16,20 @@ except ImportError:
 
 
 def get_ssl_context() -> ssl.SSLContext:
-    """
-    Returns verified SSLContext using certifi bundle when available,
-    falling back to standard system certificates or unverified context if needed.
-    """
+    context = ssl.create_default_context()
     try:
         import certifi
-        return ssl.create_default_context(cafile=certifi.where())
-    except Exception as e:
-        logger.debug(f"certifi fallback to default SSL context: {e}")
-        try:
-            return ssl.create_default_context()
-        except Exception as e2:
-            logger.warning(f"Failed to create verified SSL context, using unverified fallback: {e2}")
-            return ssl._create_unverified_context()
+        context.load_verify_locations(certifi.where())
+    except (ImportError, OSError):
+        pass
+    return context
+
+
+class _ParserRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if req.type == "https" and urllib.parse.urlsplit(newurl).scheme != "https":
+            raise urllib.error.URLError("Insecure parser redirect")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def normalize_jacred_url(url: str) -> str:
@@ -62,11 +63,8 @@ def ping_jacred(url: str, timeout: int = 4) -> bool:
     if not url:
         return False
 
-    contexts = [get_ssl_context()]
-    try:
-        contexts.append(ssl._create_unverified_context())
-    except Exception:
-        pass
+    deadline = time.monotonic() + min(timeout, 4)
+    opener = urllib.request.build_opener(_ParserRedirect(), urllib.request.HTTPSHandler(context=get_ssl_context()))
 
     headers = {
         "User-Agent": "Mozilla/5.0 (X11; SteamOS; Linux x86_64) AppleWebKit/537.36",
@@ -77,39 +75,37 @@ def ping_jacred(url: str, timeout: int = 4) -> bool:
         "/api/v2.0/indexers/all/results?apikey=1&Query=test"
     ]
 
-    urls_to_try = [url]
-    if url.startswith("https://"):
-        urls_to_try.append("http://" + url[8:])
-
-    for test_url in urls_to_try:
-        for ep in endpoints:
-            for ctx in contexts:
-                try:
-                    req = urllib.request.Request(f"{test_url}{ep}", headers=headers)
-                    with urllib.request.urlopen(req, timeout=timeout, context=ctx) as response:
-                        if response.status != 200:
-                            continue
-                        try:
-                            data = json.loads(response.read(1024 * 1024))
-                        except (ValueError, UnicodeError):
-                            continue
-
-                        if ep == endpoints[0]:
-                            indexers = data.get("indexers") if isinstance(data, dict) else data
-                            if isinstance(indexers, list) and any(
-                                isinstance(indexer, dict)
-                                and isinstance(indexer.get("id"), str)
-                                and isinstance(indexer.get("name"), str)
-                                for indexer in indexers
-                            ):
-                                return True
-                        elif isinstance(data, dict) and isinstance(data.get("Results"), list):
-                            return True
-                except urllib.error.HTTPError:
+    for ep in endpoints:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False
+        try:
+            req = urllib.request.Request(f"{url}{ep}", headers=headers)
+            with opener.open(req, timeout=remaining) as response:
+                if response.status != 200:
                     continue
-                except Exception as e:
-                    logger.debug(f"Jacred ping error for {test_url}{ep}: {e}")
-                    break
+                try:
+                    data = json.loads(response.read(1024 * 1024))
+                except (ValueError, UnicodeError):
+                    continue
+
+                if ep == endpoints[0]:
+                    indexers = data.get("indexers") if isinstance(data, dict) else data
+                    if isinstance(indexers, list) and any(
+                        isinstance(indexer, dict)
+                        and isinstance(indexer.get("id"), str)
+                        and isinstance(indexer.get("name"), str)
+                        for indexer in indexers
+                    ):
+                        return True
+                elif isinstance(data, dict) and isinstance(data.get("Results"), list):
+                    return True
+        except urllib.error.HTTPError as error:
+            error.close()
+            continue
+        except Exception as e:
+            logger.debug(f"Jacred ping error for {url}{ep}: {e}")
+            break
     return False
 
 

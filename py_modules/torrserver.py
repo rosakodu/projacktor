@@ -37,13 +37,19 @@ class TorrServerManager:
         self._running = False
         self._lock = threading.Lock()
 
-    def is_running(self):
+    def is_running(self, *, report_errors=False):
         try:
             req = urllib.request.Request(f"{self.base_url}/echo")
             with urllib.request.urlopen(req, timeout=1.5) as resp:
                 text = resp.read().decode('utf-8', errors='ignore')
                 return "MatriX" in text or "TorrServer" in text
+        except urllib.error.URLError as error:
+            if report_errors and not isinstance(error.reason, ConnectionRefusedError):
+                raise
+            return False
         except Exception:
+            if report_errors:
+                raise
             return False
 
     def ensure_running(self):

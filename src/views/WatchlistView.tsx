@@ -244,6 +244,7 @@ export const WatchlistView: FC<WatchlistViewProps> = memo(({ onSelectMovie, onNa
                   role="button"
                   autoFocus
                   tabIndex={0}
+                  noFocusRing
                   className="ds-btn ds-btn--primary projacktor-empty-cta-btn"
                   onClick={onNavigateToCatalog}
                   onActivate={onNavigateToCatalog}
@@ -269,7 +270,6 @@ export const WatchlistView: FC<WatchlistViewProps> = memo(({ onSelectMovie, onNa
                     padding: "10px 24px",
                     fontSize: 13,
                     fontWeight: 700,
-                    borderRadius: 4,
                     cursor: "pointer",
                   }}
                 >

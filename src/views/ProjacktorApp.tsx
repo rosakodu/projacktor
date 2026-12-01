@@ -1,4 +1,4 @@
-import { FC, useState, useCallback, useEffect, useRef, useMemo, useSyncExternalStore } from "react";
+import { FC, useState, useCallback, useEffect, useLayoutEffect, useRef, useMemo, useSyncExternalStore } from "react";
 import { toaster } from "@decky/api";
 import { Navigation, Focusable, showModal, GamepadButton } from "@decky/ui";
 import { PROJACKTOR_STYLES } from "../styles";
@@ -577,9 +577,12 @@ export const ProjacktorApp: FC = () => {
     };
   }, [activeTab, ready, ensureContentFocus]);
 
-  // Сброс бэкдропа при любом переключении вкладки
-  useEffect(() => {
+  // Clear the previous tab's backdrop before the new tab's autofocus effects run.
+  useLayoutEffect(() => {
     setBackdropMovie(null, true);
+  }, [activeTab]);
+
+  useEffect(() => {
     if (activeTab !== "search") {
       setSearchHasResults(false);
     }
@@ -890,7 +893,7 @@ export const ProjacktorApp: FC = () => {
           <LibraryView
             onPlayVideo={handlePlayVideo}
             onActivateMagicBlack={() => setMagicBlack(true)}
-            onNavigateToCatalog={() => handleSelectTab("movies")}
+            onNavigateToCatalog={() => handleSelectTab("home")}
             onNavigateUp={focusActiveTab}
           />
         )}

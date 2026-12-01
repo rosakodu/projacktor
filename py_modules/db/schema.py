@@ -364,9 +364,9 @@ def init_db():
             _execute_schema_and_migrations(DB_PATH)
 
         try:
-            os.chmod(CONFIG_DIR, 0o777)
+            os.chmod(CONFIG_DIR, 0o700)
             if os.path.isfile(DB_PATH):
-                os.chmod(DB_PATH, 0o666)
+                os.chmod(DB_PATH, 0o600)
         except Exception:
             pass
         logger.info("Database initialized with full modern schema and indexes")

@@ -432,7 +432,6 @@ export const HistoryView: FC<HistoryViewProps> = memo(({ onPlayVideo, onSelectMo
             style={{
               fontSize: 11,
               padding: "4px 10px",
-              borderRadius: 4,
               cursor: "pointer",
             }}
           >
@@ -458,6 +457,7 @@ export const HistoryView: FC<HistoryViewProps> = memo(({ onPlayVideo, onSelectMo
               role="button"
               autoFocus
               tabIndex={0}
+              noFocusRing
               className="ds-btn ds-btn--primary projacktor-empty-cta-btn"
               onClick={onNavigateToCatalog}
               onActivate={onNavigateToCatalog}
@@ -483,7 +483,6 @@ export const HistoryView: FC<HistoryViewProps> = memo(({ onPlayVideo, onSelectMo
                 padding: "10px 24px",
                 fontSize: 13,
                 fontWeight: 700,
-                borderRadius: 4,
                 cursor: "pointer",
               }}
             >

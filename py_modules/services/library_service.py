@@ -13,6 +13,7 @@ from ..db import (
     logger,
     VIDEO_DIR
 )
+from ..core.env import ensure_download_directory
 from ..common import (
     load_settings,
     is_executable_release,
@@ -400,6 +401,31 @@ class LibraryService:
         except Exception:
             return False
 
+    def get_library_progress(self, download_ids: list[int]) -> list[dict]:
+        """Read progress and the indexed file count without accessing media directories."""
+        ids = list(dict.fromkeys(value for value in download_ids if type(value) is int and value > 0))
+        if not ids:
+            return []
+        db = get_db()
+        try:
+            result = []
+            for offset in range(0, len(ids), 500):
+                batch = ids[offset:offset + 500]
+                placeholders = ",".join("?" for _ in batch)
+                rows = db.execute(f"""
+                    SELECT d.id AS download_id, d.status AS download_status,
+                           d.progress AS download_progress, d.download_speed,
+                           d.total_size AS download_total_size,
+                           d.downloaded_size AS download_downloaded_size,
+                           (SELECT COUNT(*) FROM media_files f WHERE f.media_id = d.media_id) AS file_count
+                    FROM downloads d
+                    WHERE d.id IN ({placeholders})
+                """, batch)
+                result.extend(dict(row) for row in rows)
+            return result
+        finally:
+            db.close()
+
     async def get_library(self) -> list[dict]:
         try:
             trigger_background_auto_scan()
@@ -577,7 +603,7 @@ class LibraryService:
             folder = "Фильмы" if mtype == 'movie' else "Сериалы"
             safe_title = re.sub(r'[/\?%*:|"<>!]', '', title).strip() or "Media"
             ddir = os.path.join(base_dir, folder, f"{safe_title} ({year})".strip())
-            os.makedirs(ddir, exist_ok=True)
+            ensure_download_directory(ddir)
             
             db = get_db()
             try:

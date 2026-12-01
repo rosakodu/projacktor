@@ -120,7 +120,7 @@ export const MediaShelf: FC<MediaShelfProps> = memo(({
           <MovieCard key={`${title || "media"}-${item.media_type || "item"}-${item.id}-${idx}`} movie={item} onActivate={onSelectMovie} onGamepadDirection={handleGamepadDirection} />
         ))}
         {items.length === 0 && loading && Array.from({ length: 6 }).map((_, idx) => (
-          <div key={`shelf-skeleton-${idx}`} tabIndex={0} className="projacktor-card projacktor-card--skeleton" style={{ width: 140, height: 210, flexShrink: 0, background: "rgba(255, 255, 255, 0.05)", borderRadius: 4, opacity: 0.4 }} />
+          <div key={`shelf-skeleton-${idx}`} tabIndex={0} className="projacktor-card projacktor-card--skeleton" style={{ width: 140, height: 210, flexShrink: 0, background: "rgba(255, 255, 255, 0.05)", opacity: 0.4 }} />
         ))}
         {items.length === 0 && !loading && (
           <div style={{ padding: "20px 10px", fontSize: 13, color: "rgba(255,255,255,0.4)" }}>{t("noData")}</div>

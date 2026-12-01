@@ -9,7 +9,8 @@ import { GamepadTextField } from "../components";
 import {
   rpcGetSettings,
   rpcSaveSettings,
-  rpcGetStatus,
+  rpcGetTorrServerStatus,
+  rpcGetStorageDrives,
   rpcCheckJacred,
   rpcClearCache,
   clearLocalCache,
@@ -25,7 +26,7 @@ import { RawButton, subscribeControllerInput } from "../runtime/controllerInput"
 import { isModalOpen, isPlayerActive } from "../runtime/homeInputBus";
 
 // Сохраняем статус подключения при переключении вкладок.
-let cachedTorrServerOk: boolean | null = null;
+
 let cachedTorrServerPort: number = 8095;
 
 interface SettingsViewProps {
@@ -43,11 +44,12 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ parserUrl, parserConn
   const [parserError, setParserError] = useState<"parserSaveError" | "parserConnectionError" | null>(null);
   const parserSavingRef = useRef(false);
   const [jacredOk, setJacredOk] = useState(parserConnected);
-  const [torrServerOk, setTorrServerOk] = useState<boolean | null>(() => cachedTorrServerOk);
+  const [torrServerOk, setTorrServerOk] = useState<boolean | "error" | null>(null);
   const [torrServerPort, setTorrServerPort] = useState<number>(() => cachedTorrServerPort);
   const [downloadPath, setDownloadPath] = useState<string>("");
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [pathSaving, setPathSaving] = useState(false);
+  const [pathSaveError, setPathSaveError] = useState(false);
   const [pathSavedSuccess, setPathSavedSuccess] = useState(false);
   const [clearingCache, setClearingCache] = useState(false);
   const [cacheClearedSuccess, setCacheClearedSuccess] = useState(false);
@@ -80,38 +82,18 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ parserUrl, parserConn
       })
       .catch(() => {});
 
-    const statusTimeout = new Promise<any>((resolve) => setTimeout(() => resolve(null), 6000));
-    Promise.race([rpcGetStatus(), statusTimeout])
-      .then((st: any) => {
-        if (!isMounted) return;
-        if (st) {
-          const tsOk = !!st.torrserver_running;
-          cachedTorrServerOk = tsOk;
-          setTorrServerOk(tsOk);
-          if (st.torrserver_port) {
-            cachedTorrServerPort = st.torrserver_port;
-            setTorrServerPort(st.torrserver_port);
-          }
-          if (Array.isArray(st.drives)) {
-            setDrives(st.drives);
-          }
-          if (st.download_path && !downloadPath) {
-            setDownloadPath(st.download_path);
-          }
-        } else {
-          if (cachedTorrServerOk === null) {
-            cachedTorrServerOk = false;
-            setTorrServerOk(false);
-          }
-        }
-      })
-      .catch(() => {
-        if (!isMounted) return;
-        if (cachedTorrServerOk === null) {
-          cachedTorrServerOk = false;
-          setTorrServerOk(false);
-        }
-      });
+    rpcGetStorageDrives().then((items) => {
+      if (isMounted) setDrives(items);
+    }).catch(() => {});
+
+    rpcGetTorrServerStatus().then((status) => {
+      if (!isMounted) return;
+      setTorrServerOk(status.running);
+      cachedTorrServerPort = status.port;
+      setTorrServerPort(status.port);
+    }).catch(() => {
+      if (isMounted) setTorrServerOk("error");
+    });
 
     return () => {
       isMounted = false;
@@ -203,13 +185,15 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ parserUrl, parserConn
     const pathToSave = (customPath ?? downloadPath).trim();
     if (!pathToSave) return;
     setPathSaving(true);
+    setPathSaveError(false);
     setPathSavedSuccess(false);
     try {
-      await rpcSaveSettings(JSON.stringify({ download_path: pathToSave }));
+      if (!await rpcSaveSettings(JSON.stringify({ download_path: pathToSave }))) throw new Error("Save failed");
       setDownloadPath(pathToSave);
       setPathSavedSuccess(true);
       setTimeout(() => setPathSavedSuccess(false), 2500);
     } catch (err) {
+      setPathSaveError(true);
       console.error("Не удалось сохранить путь:", err);
     } finally {
       setPathSaving(false);
@@ -221,7 +205,6 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ parserUrl, parserConn
       ? (drive.path.endsWith("/Projacktor") ? drive.path : `${drive.path}/Videos/Projacktor`)
       : "";
     if (targetPath) {
-      setDownloadPath(targetPath);
       handleSaveDownloadPath(targetPath);
     }
   }, [handleSaveDownloadPath]);
@@ -390,7 +373,7 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ parserUrl, parserConn
       ref={rootRef}
       flow-children="column"
       noFocusRing
-      className="projacktor-content"
+      className="projacktor-content projacktor-settings"
       onGamepadDirection={(evt: any) => {
         const btn = evt?.detail?.button;
         if (btn === 9) {
@@ -467,81 +450,7 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ parserUrl, parserConn
     >
       <div style={{ maxWidth: 720, width: "100%", margin: "0 auto", display: "flex", flexDirection: "column", gap: 12 }}>
         
-        {/* Карточка 1: Режимы и поведение (Вибрация/звуки и Детский режим) */}
-        <div className="projacktor-settings-card">
-          <PanelSection>
-            {/* Тумблер 1: Звуки интерфейса */}
-            <PanelSectionRow>
-              <Focusable
-                noFocusRing
-                tabIndex={0}
-                onActivate={() => handleTogglePref("soundEffectsEnabled")}
-                onClick={() => handleTogglePref("soundEffectsEnabled")}
-                className="projacktor-toggle-row"
-                style={{ cursor: "pointer" }}
-              >
-                <div className="projacktor-toggle-label-wrap">
-                  <div className="projacktor-toggle-title">{t("soundEffects")}</div>
-                  <div className="projacktor-toggle-desc">{t("soundEffectsDesc")}</div>
-                </div>
-                <div className={`projacktor-toggle-btn ${userPrefs.soundEffectsEnabled ? "active" : ""}`}>
-                  <div className="projacktor-toggle-knob" />
-                </div>
-              </Focusable>
-            </PanelSectionRow>
-
-            {/* Тумблер 2: Тактильная отдача (вибро) */}
-            <PanelSectionRow>
-              <Focusable
-                noFocusRing
-                tabIndex={0}
-                onActivate={() => handleTogglePref("hapticFeedbackEnabled")}
-                onClick={() => handleTogglePref("hapticFeedbackEnabled")}
-                className="projacktor-toggle-row"
-                style={{
-                  cursor: "pointer",
-                  borderTop: "1px solid rgba(255,255,255,0.06)",
-                  paddingTop: 10,
-                }}
-              >
-                <div className="projacktor-toggle-label-wrap">
-                  <div className="projacktor-toggle-title">{t("hapticFeedback")}</div>
-                  <div className="projacktor-toggle-desc">{t("hapticFeedbackDesc")}</div>
-                </div>
-                <div className={`projacktor-toggle-btn ${userPrefs.hapticFeedbackEnabled ? "active" : ""}`}>
-                  <div className="projacktor-toggle-knob" />
-                </div>
-              </Focusable>
-            </PanelSectionRow>
-
-            {/* Тумблер 2: Детский режим (до 16+) */}
-            <PanelSectionRow>
-              <Focusable
-                noFocusRing
-                tabIndex={0}
-                onActivate={() => handleTogglePref("kidsMode")}
-                onClick={() => handleTogglePref("kidsMode")}
-                className="projacktor-toggle-row"
-                style={{
-                  cursor: "pointer",
-                  borderTop: "1px solid rgba(255,255,255,0.06)",
-                  paddingTop: 10,
-                  marginTop: 2,
-                }}
-              >
-                <div className="projacktor-toggle-label-wrap">
-                  <div className="projacktor-toggle-title">{t("kidsMode")}</div>
-                  <div className="projacktor-toggle-desc">{t("kidsModeDesc")}</div>
-                </div>
-                <div className={`projacktor-toggle-btn ${userPrefs.kidsMode ? "active" : ""}`}>
-                  <div className="projacktor-toggle-knob" />
-                </div>
-              </Focusable>
-            </PanelSectionRow>
-          </PanelSection>
-        </div>
-
-        {/* Карточка 2: Сеть и TorrServer */}
+        {/* Карточка 1: Сеть и TorrServer */}
         <div className="projacktor-settings-card">
           <PanelSection>
             <PanelSectionRow>
@@ -572,7 +481,9 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ parserUrl, parserConn
                   disabled={settingsSaving}
                   onChange={setJacredUrl}
                   onSubmit={handleSaveSettings}
-                  onBlur={handleSaveSettings}
+                  onBlur={() => {
+                    if (jacredUrl.trim() !== parserUrl) void handleSaveSettings();
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === "ArrowUp") {
                       e.preventDefault();
@@ -584,6 +495,7 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ parserUrl, parserConn
                 />
                 <Focusable
                   noFocusRing
+                  tabIndex={0}
                   onActivate={handleSaveSettings}
                   onClick={handleSaveSettings}
                   className="ds-btn ds-btn--compact ds-btn--primary"
@@ -625,7 +537,7 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ parserUrl, parserConn
                     <span style={{ color: "rgba(255, 255, 255, 0.5)", fontSize: 11, display: "inline-flex", alignItems: "center", gap: 5 }}>
                       <FaSpinner style={{ fontSize: 10, animation: "projacktor-spin 1s linear infinite" }} /> {t("checking")}
                     </span>
-                  ) : torrServerOk ? (
+                  ) : torrServerOk === "error" ? <span>{t("statusUnavailable")}</span> : torrServerOk ? (
                     <span style={{ color: "#1a9fff", fontSize: 11, fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 4 }}>
                       <FaCheck style={{ fontSize: 10 }} /> {t("running")}
                     </span>
@@ -640,12 +552,75 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ parserUrl, parserConn
           </PanelSection>
         </div>
 
-        {/* Карточка 2: Путь сохранения и Накопители */}
+        {/* Карточка 2: Режимы и поведение (Вибрация/звуки и Детский режим) */}
+        <div className="projacktor-settings-card">
+          <PanelSection>
+            {/* Тумблер 1: Звуки интерфейса */}
+            <PanelSectionRow>
+              <Focusable
+                noFocusRing
+                tabIndex={0}
+                onActivate={() => handleTogglePref("soundEffectsEnabled")}
+                onClick={() => handleTogglePref("soundEffectsEnabled")}
+                className="projacktor-toggle-row"
+              >
+                <div className="projacktor-toggle-label-wrap">
+                  <div className="projacktor-toggle-title">{t("soundEffects")}</div>
+                  <div className="projacktor-toggle-desc">{t("soundEffectsDesc")}</div>
+                </div>
+                <div className={`projacktor-toggle-btn ${userPrefs.soundEffectsEnabled ? "active" : ""}`}>
+                  <div className="projacktor-toggle-knob" />
+                </div>
+              </Focusable>
+            </PanelSectionRow>
+
+            {/* Тумблер 2: Тактильная отдача (вибро) */}
+            <PanelSectionRow>
+              <Focusable
+                noFocusRing
+                tabIndex={0}
+                onActivate={() => handleTogglePref("hapticFeedbackEnabled")}
+                onClick={() => handleTogglePref("hapticFeedbackEnabled")}
+                className="projacktor-toggle-row"
+              >
+                <div className="projacktor-toggle-label-wrap">
+                  <div className="projacktor-toggle-title">{t("hapticFeedback")}</div>
+                  <div className="projacktor-toggle-desc">{t("hapticFeedbackDesc")}</div>
+                </div>
+                <div className={`projacktor-toggle-btn ${userPrefs.hapticFeedbackEnabled ? "active" : ""}`}>
+                  <div className="projacktor-toggle-knob" />
+                </div>
+              </Focusable>
+            </PanelSectionRow>
+
+            {/* Тумблер 2: Детский режим (до 16+) */}
+            <PanelSectionRow>
+              <Focusable
+                noFocusRing
+                tabIndex={0}
+                onActivate={() => handleTogglePref("kidsMode")}
+                onClick={() => handleTogglePref("kidsMode")}
+                className="projacktor-toggle-row"
+              >
+                <div className="projacktor-toggle-label-wrap">
+                  <div className="projacktor-toggle-title">{t("kidsMode")}</div>
+                  <div className="projacktor-toggle-desc">{t("kidsModeDesc")}</div>
+                </div>
+                <div className={`projacktor-toggle-btn ${userPrefs.kidsMode ? "active" : ""}`}>
+                  <div className="projacktor-toggle-knob" />
+                </div>
+              </Focusable>
+            </PanelSectionRow>
+          </PanelSection>
+        </div>
+
+        {/* Карточка 3: Путь сохранения и Накопители */}
         <div className="projacktor-settings-card">
           <PanelSection>
             <PanelSectionRow>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", marginBottom: 4 }}>
                 <span style={{ fontSize: 13, fontWeight: 700, color: "#fff" }}>{t("downloadDirectory")}</span>
+                {pathSaveError && <span role="alert">{t("pathSaveError")}</span>}
                 {pathSavedSuccess && (
                   <span style={{ color: "#1a9fff", fontSize: 11, fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 4 }}>
                     <FaCheck style={{ fontSize: 10 }} /> {t("saved")}
@@ -663,7 +638,7 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ parserUrl, parserConn
                   onGamepadDirection={(evt: any) => {
                     if (evt?.detail?.button === 10) { // DPAD_DOWN
                       const firstPreset = rootRef.current?.querySelector<HTMLElement>(
-                        ".projacktor-settings-card:nth-of-type(3) .ds-btn--compact"
+                        ".projacktor-drive-preset"
                       );
                       const target = firstPreset || clearCacheBtnRef.current;
                       if (target) {
@@ -681,7 +656,7 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ parserUrl, parserConn
                   onKeyDown={(e) => {
                     if (e.key === "ArrowDown") {
                       const firstPreset = rootRef.current?.querySelector<HTMLElement>(
-                        ".projacktor-settings-card:nth-of-type(3) .ds-btn--compact"
+                        ".projacktor-drive-preset"
                       );
                       const target = firstPreset || clearCacheBtnRef.current;
                       if (target) {
@@ -704,7 +679,7 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ parserUrl, parserConn
                   onGamepadDirection={(evt: any) => {
                     if (evt?.detail?.button === 10) { // DPAD_DOWN
                       const firstPreset = rootRef.current?.querySelector<HTMLElement>(
-                        ".projacktor-settings-card:nth-of-type(3) .ds-btn--compact"
+                        ".projacktor-drive-preset"
                       );
                       const target = firstPreset || clearCacheBtnRef.current;
                       if (target) {
@@ -722,7 +697,7 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ parserUrl, parserConn
                   onKeyDown={(e) => {
                     if (e.key === "ArrowDown") {
                       const firstPreset = rootRef.current?.querySelector<HTMLElement>(
-                        ".projacktor-settings-card:nth-of-type(3) .ds-btn--compact"
+                        ".projacktor-drive-preset"
                       );
                       const target = firstPreset || clearCacheBtnRef.current;
                       if (target) {
@@ -800,7 +775,7 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ parserUrl, parserConn
                             }
                           }
                         }}
-                        className="ds-btn ds-btn--compact"
+                        className="ds-btn ds-btn--compact projacktor-drive-preset"
                         style={{
                           display: "inline-flex",
                           alignItems: "center",
@@ -811,7 +786,6 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ parserUrl, parserConn
                           cursor: "pointer",
                           backgroundColor: isCurrent ? "rgba(26, 159, 255, 0.2)" : "rgba(255, 255, 255, 0.05)",
                           border: isCurrent ? "1px solid #1a9fff" : "1px solid rgba(255, 255, 255, 0.1)",
-                          borderRadius: 5,
                           color: isCurrent ? "#60baff" : "#ffffff",
                         }}
                       >

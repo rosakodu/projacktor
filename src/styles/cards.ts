@@ -68,7 +68,7 @@ export const CARDS_STYLES = `
   flex-direction: column !important;
   background: #141a23 !important;
   border: 2px solid rgba(255, 255, 255, 0.08) !important;
-  border-radius: var(--ds-radius-md, 6px) !important;
+  border-radius: 0px !important;
   overflow: hidden !important;
 
   cursor: pointer !important;
@@ -146,7 +146,7 @@ export const CARDS_STYLES = `
   font-size: 10px !important;
   font-weight: 700 !important;
   padding: 2px 5px !important;
-  border-radius: 2px !important;
+  border-radius: 0px !important;
   border: 1px solid rgba(255, 255, 255, 0.18) !important;
   line-height: 1.2 !important;
   letter-spacing: 0.2px !important;
@@ -183,7 +183,7 @@ export const CARDS_STYLES = `
   font-size: 11px !important;
   font-weight: 700 !important;
   padding: 2px 6px !important;
-  border-radius: 2px !important;
+  border-radius: 0px !important;
   border: 1px solid rgba(255, 255, 255, 0.14) !important;
   line-height: 1.2 !important;
   letter-spacing: 0.3px !important;
@@ -248,8 +248,6 @@ export const CARDS_STYLES = `
 }
 
 .projacktor-download-item:focus-within {
-  border-color: #ffffff !important;
-  box-shadow: inset 0 0 0 1.5px #ffffff !important;
   background: var(--ds-surface-hi);
 }
 
@@ -354,7 +352,7 @@ export const CARDS_STYLES = `
   flex-direction: column !important;
   background: #141a23 !important;
   border: 2px solid rgba(255, 255, 255, 0.08) !important;
-  border-radius: var(--ds-radius-md, 6px) !important;
+  border-radius: 0px !important;
   overflow: hidden !important;
   position: relative !important;
   outline: none !important;
@@ -370,7 +368,6 @@ export const CARDS_STYLES = `
 .projacktor-dl-grid-card:focus,
 .projacktor-dl-grid-card:focus-within {
   transform: none !important;
-  border-color: rgba(255, 255, 255, 0.3) !important;
 }
 
 .projacktor-dl-grid-card::before,
@@ -405,7 +402,7 @@ export const CARDS_STYLES = `
   position: relative !important;
   overflow: hidden !important;
   border: none !important;
-  border-radius: 4px 4px 0 0 !important;
+  border-radius: 0px !important;
   background: #0f141c !important;
   cursor: pointer !important;
   outline: none !important;
@@ -426,9 +423,9 @@ export const CARDS_STYLES = `
 .projacktor-dl-poster-btn.gpfocus,
 .projacktor-dl-poster-btn:hover {
   transform: none !important;
-  outline: 2px solid #ffffff !important;
+  outline: 2px solid #e6edf7 !important;
   outline-offset: -2px !important;
-  border-radius: 4px 4px 0 0 !important;
+  border-radius: 0px !important;
   box-shadow: none !important;
 }
 
@@ -688,8 +685,8 @@ export const CARDS_STYLES = `
 .projacktor-dl-btn-play.gpfocus,
 .projacktor-dl-btn-play:hover {
   background: var(--ds-surface-hi) !important;
-  border-color: #ffffff !important;
-  outline: 2px solid #ffffff !important;
+  border-color: transparent !important;
+  outline: 2px solid #e6edf7 !important;
   outline-offset: -2px !important;
   color: #fff !important;
   box-shadow: none !important;
@@ -712,11 +709,11 @@ export const CARDS_STYLES = `
 .projacktor-dl-btn-play.is-watch.gpfocus,
 .projacktor-dl-btn-play.is-watch:hover {
   background: #34d399 !important;
-  border-color: #ffffff !important;
-  outline: 2px solid #ffffff !important;
+  border-color: transparent !important;
+  outline: 2px solid #e6edf7 !important;
   outline-offset: -2px !important;
   color: #fff !important;
-  box-shadow: 0 0 10px rgba(16, 185, 129, 0.45) !important;
+  box-shadow: none !important;
   position: relative !important;
   z-index: 10 !important;
 }
@@ -748,8 +745,8 @@ export const CARDS_STYLES = `
 .projacktor-dl-btn-icon.gpfocus,
 .projacktor-dl-btn-icon:hover {
   background: var(--ds-surface-hi) !important;
-  border-color: #ffffff !important;
-  outline: 2px solid #ffffff !important;
+  border-color: transparent !important;
+  outline: 2px solid #e6edf7 !important;
   outline-offset: -2px !important;
   color: #fff !important;
   box-shadow: none !important;
@@ -762,11 +759,11 @@ export const CARDS_STYLES = `
 .projacktor-dl-btn-icon.danger.gpfocus,
 .projacktor-dl-btn-icon.danger:hover {
   background: var(--ds-danger) !important;
-  border-color: #ffffff !important;
-  outline: 2px solid #ffffff !important;
+  border-color: transparent !important;
+  outline: 2px solid #e6edf7 !important;
   outline-offset: -2px !important;
   color: #fff !important;
-  box-shadow: 0 0 8px rgba(225, 29, 72, 0.45) !important;
+  box-shadow: none !important;
   transform: none !important;
   position: relative !important;
   z-index: 10 !important;
@@ -776,11 +773,11 @@ export const CARDS_STYLES = `
 .projacktor-dl-btn-icon.download.gpfocus,
 .projacktor-dl-btn-icon.download:hover {
   background: #0284c7 !important;
-  border-color: #ffffff !important;
-  outline: 2px solid #ffffff !important;
+  border-color: transparent !important;
+  outline: 2px solid #e6edf7 !important;
   outline-offset: -2px !important;
   color: #fff !important;
-  box-shadow: 0 0 8px rgba(56, 189, 248, 0.45) !important;
+  box-shadow: none !important;
   transform: none !important;
   position: relative !important;
   z-index: 10 !important;
@@ -837,8 +834,6 @@ export const CARDS_STYLES = `
 }
 
 .projacktor-lib-card:focus-within {
-  border-color: #ffffff !important;
-  box-shadow: inset 0 0 0 1.5px #ffffff !important;
   background: var(--ds-surface-hi);
   outline: none !important;
 }
@@ -901,9 +896,10 @@ export const CARDS_STYLES = `
 .projacktor-episode-row:focus,
 .projacktor-episode-row.gpfocus {
   background: var(--ds-surface-hi) !important;
-  border-color: #ffffff !important;
-  box-shadow: inset 0 0 0 1.5px #ffffff !important;
-  outline: none !important;
+  border-color: transparent !important;
+  outline: 2px solid #e6edf7 !important;
+  outline-offset: -2px !important;
+  box-shadow: none !important;
 }
 
 .projacktor-episode-title {

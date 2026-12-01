@@ -129,7 +129,7 @@ class SystemService:
 
     def get_torrserver_status(self, ts=None) -> dict:
         ts = ts or (self.context.ts if self.context else None)
-        running = ts.ensure_running() if ts else False
+        running = ts.is_running(report_errors=True) if ts else False
         port = ts.port if ts else 8095
         return {
             "running": running,
@@ -160,12 +160,12 @@ class SystemService:
             
         try:
             j_ok = await asyncio.wait_for(
-                asyncio.to_thread(ping_jacred, sett.get('jacred_url') or '', timeout=3),
+                asyncio.to_thread(ping_jacred, sett.get('jacred_url') or '', timeout=4),
                 timeout=4.0
             )
         except Exception:
             j_ok = False
-        ts_ok = ts.ensure_running() if ts else False
+        ts_ok = await asyncio.to_thread(ts.is_running) if ts else False
         drives = get_available_storage_drives()
         
         return {
@@ -217,7 +217,7 @@ class SystemService:
             return False
         try:
             return await asyncio.wait_for(
-                asyncio.to_thread(ping_jacred, url, timeout=3),
+                asyncio.to_thread(ping_jacred, url, timeout=4),
                 timeout=4.0
             )
         except Exception as e:

@@ -30,10 +30,9 @@ export function NextEpisodeOverlay({ episode, loading, failed, onPlay, onClose, 
     }}>
       <section aria-label={t("nextEpisode")} style={{
         display: "flex", alignItems: "center", gap: 24, padding: 24, maxWidth: 600,
-        background: "var(--ds-surface, #151c28)", border: "1px solid var(--ds-border, #364456)",
-        borderRadius: 12, boxShadow: "0 16px 48px #0008",
+        background: "#151c28", border: "1px solid var(--ds-border, #364456)",
       }}>
-        {poster && <img alt="" src={getImageUrl(poster)} style={{ width: 112, borderRadius: 6 }} />}
+        {poster && <img alt="" src={getImageUrl(poster)} style={{ width: 112 }} />}
         <div style={{ minWidth: 0 }}>
           <div style={{ color: "var(--ds-accent, #71bfff)", fontSize: 14, fontWeight: 600 }}>
             {t("nextEpisode")}

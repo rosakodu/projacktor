@@ -1,7 +1,36 @@
 import { RefObject, useCallback, useEffect, useRef, useState } from "react";
-import { rpcGetLibrary } from "../api";
+import { rpcGetLibrary, rpcGetLibraryProgress } from "../api";
 import { getActiveDocument } from "../runtime/activeDoc";
 import { LibraryItem } from "../types";
+
+function isActiveDownload(item: LibraryItem) {
+  return item.download_status === "downloading" || item.download_status === "queued";
+}
+
+async function fetchLibraryProgress(items: LibraryItem[]): Promise<LibraryItem[]> {
+  const active = items.filter(isActiveDownload);
+  const ids = active.flatMap(({ download_id }) => download_id ? [download_id] : []);
+  if (active.length === 0 || ids.length !== active.length) return rpcGetLibrary();
+
+  let progress;
+  try {
+    progress = await rpcGetLibraryProgress(ids);
+  } catch {
+    // Older backends only expose the full library RPC.
+    return rpcGetLibrary();
+  }
+  if (!Array.isArray(progress)) return rpcGetLibrary();
+
+  const byId = new Map(progress.map((entry) => [entry.download_id, entry]));
+  for (const item of active) {
+    const entry = byId.get(item.download_id);
+    if (!entry || entry.download_status !== item.download_status || entry.file_count !== item.file_count ||
+        ((entry.download_progress ?? 0) >= 99.9 && (item.download_progress ?? 0) < 99.9)) {
+      return rpcGetLibrary();
+    }
+  }
+  return items.map((item) => isActiveDownload(item) ? { ...item, ...byId.get(item.download_id) } : item);
+}
 
 export function useLibraryRefresh(rootRef: RefObject<HTMLElement | null>) {
   const [library, setLibrary] = useState<LibraryItem[]>([]);
@@ -16,10 +45,10 @@ export function useLibraryRefresh(rootRef: RefObject<HTMLElement | null>) {
     let disposed = false;
     let running = false;
     let queued = false;
-    let hasActiveDownloads = false;
+    let items: LibraryItem[] = [];
     let timer: ReturnType<typeof setTimeout> | undefined;
 
-    async function refresh() {
+    async function refresh(progressOnly = false) {
       if (running) {
         queued = true;
         return;
@@ -33,15 +62,14 @@ export function useLibraryRefresh(rootRef: RefObject<HTMLElement | null>) {
           // A previous effect may still be finishing a request during remount.
           if (requestRef.current) await requestRef.current.catch(() => {});
           if (disposed) return;
-          const request = rpcGetLibrary();
+          const request = progressOnly ? fetchLibraryProgress(items) : rpcGetLibrary();
+          progressOnly = false;
           requestRef.current = request;
           try {
-            const items = await request;
+            const updated = await request;
             if (disposed) return;
-            if (!Array.isArray(items)) throw new Error("Invalid library response");
-            hasActiveDownloads = items.some(({ download_status }) =>
-              download_status === "downloading" || download_status === "queued"
-            );
+            if (!Array.isArray(updated)) throw new Error("Invalid library response");
+            items = updated;
             setLibrary(items);
             setLibraryError(false);
           } finally {
@@ -55,8 +83,8 @@ export function useLibraryRefresh(rootRef: RefObject<HTMLElement | null>) {
       } while (queued && !disposed);
 
       running = false;
-      if (!disposed && !doc?.hidden && hasActiveDownloads) {
-        timer = setTimeout(refresh, 1500);
+      if (!disposed && !doc?.hidden && items.some(isActiveDownload)) {
+        timer = setTimeout(() => refresh(true), 1500);
       }
     }
 

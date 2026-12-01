@@ -1,6 +1,8 @@
 import os
+import stat
 import json
 import urllib.parse
+import urllib.request
 import subprocess
 import threading
 import logging
@@ -156,10 +158,19 @@ def parse_ffprobe_data(data: dict) -> tuple:
 _parse_ffprobe_data = parse_ffprobe_data
 
 
-def _normalize_probe_key(filepath: str) -> str:
+def _normalize_probe_key(filepath: str) -> str | tuple:
     unwrapped = unwrap_stream_source(filepath)
     try:
         parsed = urllib.parse.urlparse(unwrapped)
+        if not parsed.scheme or parsed.scheme == "file":
+            path = urllib.request.url2pathname(parsed.path) if parsed.scheme == "file" else unwrapped
+            try:
+                info = os.stat(path)
+                if stat.S_ISREG(info.st_mode):
+                    return (unwrapped, info.st_size, info.st_mtime_ns, info.st_ino, info.st_dev)
+            except OSError:
+                pass
+            return unwrapped
         if parsed.query:
             qs = urllib.parse.parse_qs(parsed.query)
             filtered = {k: v for k, v in qs.items() if k in ['link', 'index', 'file', 'url']}
