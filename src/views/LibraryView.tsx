@@ -58,11 +58,12 @@ interface LibraryViewProps {
   ) => void;
   onActivateMagicBlack?: () => void;
   onNavigateToCatalog?: () => void;
+  onNavigateToSettings?: () => void;
   onNavigateUp?: () => void;
 }
 
 export const LibraryView: FC<LibraryViewProps> = memo(
-  ({ onPlayVideo, onActivateMagicBlack, onNavigateToCatalog, onNavigateUp }) => {
+  ({ onPlayVideo, onActivateMagicBlack, onNavigateToCatalog, onNavigateToSettings, onNavigateUp }) => {
     const rootRef = useRef<HTMLDivElement>(null);
     const rowRef = useRef<HTMLDivElement>(null);
     const lastInteractedItemIdRef = useRef<number | string | null>(null);
@@ -477,15 +478,15 @@ export const LibraryView: FC<LibraryViewProps> = memo(
           <div style={{ fontSize: 12.5, color: "rgba(255,255,255,0.6)", marginBottom: 20 }}>
             {t("libraryEmptyDesc")}
           </div>
-          {onNavigateToCatalog && (
+          {(onNavigateToSettings || onNavigateToCatalog) && (
             <Focusable
               role="button"
               autoFocus
               tabIndex={0}
               noFocusRing
               className="ds-btn ds-btn--primary projacktor-empty-cta-btn"
-              onClick={onNavigateToCatalog}
-              onActivate={onNavigateToCatalog}
+              onClick={onNavigateToSettings ?? onNavigateToCatalog}
+              onActivate={onNavigateToSettings ?? onNavigateToCatalog}
               onGamepadDirection={(evt: any) => {
                 if (evt?.detail?.button === 9) {
                   try { evt?.preventDefault?.(); evt?.stopPropagation?.(); } catch {}
@@ -514,8 +515,8 @@ export const LibraryView: FC<LibraryViewProps> = memo(
                 color: "#fff",
               }}
             >
-              <FaFilm style={{ fontSize: 13 }} />
-              {t("goToCatalog")}
+              {!onNavigateToSettings && <FaFilm style={{ fontSize: 13 }} />}
+              {t(onNavigateToSettings ? "settings" : "goToCatalog")}
             </Focusable>
           )}
         </div>

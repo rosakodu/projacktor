@@ -28,6 +28,8 @@ import { beginFocusGuard } from "../runtime/focusGuard";
 
 const PARSER_URL_STORAGE_KEY = "projacktor_jacred_url";
 
+const OFFLINE_TABS = ["library", "settings"];
+
 const TAB_IDS = [
   "home",
   "movies",
@@ -70,7 +72,7 @@ export const ProjacktorApp: FC = () => {
   const [uiReady, setUiReady] = useState(false);
   const [parser, setParser] = useState<{ url: string; connected: boolean } | null>(null);
   const sectionsLocked = !parser?.connected;
-  const activeTab = sectionsLocked ? "settings" : selectedTab;
+  const activeTab = sectionsLocked && !OFFLINE_TABS.includes(selectedTab) ? "settings" : selectedTab;
   const ready = uiReady && parser !== null;
   const [isPlayerOpen, setIsPlayerOpen] = useState<boolean>(false);
   const [playerConfig, setPlayerConfig] = useState<PlayerConfig | null>(null);
@@ -396,7 +398,7 @@ export const ProjacktorApp: FC = () => {
   }, []);
 
   const prevTab = useCallback(() => {
-    if (sectionsLocked) return;
+    const tabs = sectionsLocked ? OFFLINE_TABS : TAB_IDS;
     const now = Date.now();
     if (now - lastTabSwitchAtRef.current < 180) return;
     lastTabSwitchAtRef.current = now;
@@ -404,14 +406,14 @@ export const ProjacktorApp: FC = () => {
     playNavSound();
     holdFocusOnFallback();
     setActiveTab((cur) => {
-      const idx = TAB_IDS.indexOf(cur);
-      const prevIdx = idx > 0 ? idx - 1 : TAB_IDS.length - 1;
-      return TAB_IDS[prevIdx];
+      const idx = tabs.indexOf(tabs.includes(cur) ? cur : "settings");
+      const prevIdx = idx > 0 ? idx - 1 : tabs.length - 1;
+      return tabs[prevIdx];
     });
   }, [holdFocusOnFallback, sectionsLocked]);
 
   const nextTab = useCallback(() => {
-    if (sectionsLocked) return;
+    const tabs = sectionsLocked ? OFFLINE_TABS : TAB_IDS;
     const now = Date.now();
     if (now - lastTabSwitchAtRef.current < 180) return;
     lastTabSwitchAtRef.current = now;
@@ -419,14 +421,14 @@ export const ProjacktorApp: FC = () => {
     playNavSound();
     holdFocusOnFallback();
     setActiveTab((cur) => {
-      const idx = TAB_IDS.indexOf(cur);
-      const nextIdx = idx < TAB_IDS.length - 1 ? idx + 1 : 0;
-      return TAB_IDS[nextIdx];
+      const idx = tabs.indexOf(tabs.includes(cur) ? cur : "settings");
+      const nextIdx = idx < tabs.length - 1 ? idx + 1 : 0;
+      return tabs[nextIdx];
     });
   }, [holdFocusOnFallback, sectionsLocked]);
 
   const handleSelectTab = useCallback((tabId: string) => {
-    if (sectionsLocked && tabId !== "settings") return;
+    if (sectionsLocked && !OFFLINE_TABS.includes(tabId)) return;
     holdFocusOnFallback();
     setActiveTab(tabId);
   }, [holdFocusOnFallback, sectionsLocked]);
@@ -834,7 +836,7 @@ export const ProjacktorApp: FC = () => {
           <TabBar
             tabs={tabsConfig}
             activeTab={activeTab}
-            sectionsLocked={sectionsLocked}
+            lockedTabs={sectionsLocked ? TAB_IDS.filter((id) => !OFFLINE_TABS.includes(id)) : undefined}
             onSelectTab={handleSelectTab}
             onPrevTab={prevTab}
             onNextTab={nextTab}
@@ -893,7 +895,8 @@ export const ProjacktorApp: FC = () => {
           <LibraryView
             onPlayVideo={handlePlayVideo}
             onActivateMagicBlack={() => setMagicBlack(true)}
-            onNavigateToCatalog={() => handleSelectTab("home")}
+            onNavigateToCatalog={sectionsLocked ? undefined : () => handleSelectTab("home")}
+            onNavigateToSettings={sectionsLocked ? () => handleSelectTab("settings") : undefined}
             onNavigateUp={focusActiveTab}
           />
         )}
