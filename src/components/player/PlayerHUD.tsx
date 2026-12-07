@@ -1,5 +1,5 @@
 import { FC, RefObject, memo } from "react";
-import { FaVolumeUp, FaVolumeMute, FaSearchMinus, FaSearchPlus } from "react-icons/fa";
+import { FaVolumeUp, FaVolumeMute, FaSearchMinus, FaSearchPlus, FaTachometerAlt } from "react-icons/fa";
 import { PlayerMediaInfo } from "../../types";
 import { PlayerSplash } from "./PlayerSplash";
 
@@ -23,6 +23,8 @@ export interface PlayerHUDProps {
   zoom: number;
   zoomHudBarRef: RefObject<HTMLDivElement | null>;
   zoomHudTextRef: RefObject<HTMLSpanElement | null>;
+  speedHudVisible?: boolean;
+  playbackRate?: number;
   hasStartedPlayback: boolean;
   isBuffering?: boolean;
   errorMsg: string | null;
@@ -35,7 +37,7 @@ export interface PlayerHUDProps {
 
 export const PlayerHUD: FC<PlayerHUDProps> = memo(({
   volumeHudVisible, volume, zoomHudVisible, zoom,
-  zoomHudBarRef, zoomHudTextRef, hasStartedPlayback,
+  zoomHudBarRef, zoomHudTextRef, speedHudVisible = false, playbackRate = 1, hasStartedPlayback,
   errorMsg, mediaInfo, logoPath, title, isOnline, torrentStatus,
 }) => {
   return (
@@ -67,6 +69,15 @@ export const PlayerHUD: FC<PlayerHUDProps> = memo(({
           </div>
           <span ref={zoomHudTextRef} style={{ fontSize: 12, fontWeight: 700, color: "#fff", fontFamily: "monospace", minWidth: 42 }}>
             {Math.round(zoom * 100)}%
+          </span>
+        </div>
+      )}
+
+      {speedHudVisible && (
+        <div className="projacktor-speed-hud">
+          <FaTachometerAlt style={{ color: "var(--ds-accent)", fontSize: 16 }} />
+          <span style={{ fontSize: 13, fontWeight: 700, color: "#fff", fontFamily: "monospace" }}>
+            {playbackRate.toFixed(2).replace(/\.?0+$/, "")}x
           </span>
         </div>
       )}

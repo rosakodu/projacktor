@@ -22,6 +22,7 @@ interface UseVideoEventsProps {
   setIsBuffering: (b: boolean) => void;
   setErrorMsg: (msg: string | null) => void;
   onPlaybackEnded: () => void;
+  onFrameReady?: () => void;
 }
 
 export function useVideoEvents({
@@ -29,7 +30,7 @@ export function useVideoEvents({
   isDirectStream, savedStartTime, durationRef, setDuration, hasStartedPlaybackRef,
   retryCountRef, saveProgress, setVideoTime, setBufferedPercent,
   setHasStartedPlayback, setIsPlaying, setIsBuffering, setErrorMsg,
-  onPlaybackEnded,
+  onPlaybackEnded, onFrameReady,
 }: UseVideoEventsProps) {
   const hasInitialSeekedRef = useRef(false);
   const onPlaybackEndedRef = useRef(onPlaybackEnded);
@@ -71,6 +72,7 @@ export function useVideoEvents({
 
     let rvfcId: any = null;
     const markFirstFrame = () => {
+      onFrameReady?.();
       if (hasStartedPlaybackRef.current) return;
       hasStartedPlaybackRef.current = true;
       setHasStartedPlayback(true);
@@ -126,12 +128,19 @@ export function useVideoEvents({
     };
 
     const onPlay = () => { setIsPlaying(true); updateBuffered(); if (!hasStartedPlaybackRef.current) scheduleFirstFrame(); else setIsBuffering(false); };
-    const onPlaying = () => { setIsPlaying(true); updateBuffered(); if (!hasStartedPlaybackRef.current) scheduleFirstFrame(); else setIsBuffering(false); };
+    const onPlaying = () => { setIsPlaying(true); updateBuffered(); if (!hasStartedPlaybackRef.current) scheduleFirstFrame(); else { setIsBuffering(false); onFrameReady?.(); } };
+    const onSeeked = () => { updateBuffered(); if (video.readyState >= 2 && video.videoWidth > 0) onFrameReady?.(); };
     const onPause = () => { setIsPlaying(false); updateBuffered(); saveProgress(isDirectStream ? video.currentTime : (baseTime + video.currentTime), durationRef.current); };
     const onWaiting = () => { if (hasStartedPlaybackRef.current) setIsBuffering(true); };
     const onCanPlay = () => { updateBuffered(); if (!hasStartedPlaybackRef.current) scheduleFirstFrame(); else setIsBuffering(false); };
     const onEnded = () => {
       setIsPlaying(false);
+      const totalCur = isDirectStream ? video.currentTime : (baseTime + video.currentTime);
+      const knownDur = durationRef.current;
+      if (knownDur > 30 && totalCur < knownDur - 15) {
+        setIsBuffering(false);
+        return;
+      }
       try {
         const fileTarget = actualFilePath || filePath;
         const fileName = fileTarget.split(/[\/\\]/).pop() || fileTarget;
@@ -150,6 +159,7 @@ export function useVideoEvents({
     video.addEventListener("loadeddata", updateBuffered);
     video.addEventListener("play", onPlay);
     video.addEventListener("playing", onPlaying);
+    video.addEventListener("seeked", onSeeked);
     video.addEventListener("pause", onPause);
     video.addEventListener("waiting", onWaiting);
     video.addEventListener("canplay", onCanPlay);
@@ -168,6 +178,7 @@ export function useVideoEvents({
       video.removeEventListener("loadeddata", updateBuffered);
       video.removeEventListener("play", onPlay);
       video.removeEventListener("playing", onPlaying);
+      video.removeEventListener("seeked", onSeeked);
       video.removeEventListener("pause", onPause);
       video.removeEventListener("waiting", onWaiting);
       video.removeEventListener("canplay", onCanPlay);

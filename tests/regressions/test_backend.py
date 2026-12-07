@@ -488,3 +488,37 @@ class BackendRegressionTests(unittest.TestCase):
                     handler = Mock()
                     self.assertIsNone(stream_local.check_stream_security(handler, str(path), False, str(path)))
                     handler.send_response.assert_called_once_with(status)
+
+    def test_torrserver_applies_optimal_settings_once_before_returning(self):
+        import threading
+        import time
+        from py_modules.torrserver import TorrServerManager
+
+        calls = []
+
+        class _Resp:
+            status = 200
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+
+        def fake_urlopen(req, timeout=None):
+            calls.append(req.full_url)
+            time.sleep(0.03)
+            return _Resp()
+
+        mgr = TorrServerManager(port=18095)
+        with patch.object(mgr, "is_running", return_value=True), patch(
+            "py_modules.torrserver.urllib.request.urlopen", side_effect=fake_urlopen
+        ):
+            results = []
+            threads = [threading.Thread(target=lambda: results.append(mgr.ensure_running())) for _ in range(6)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+
+        self.assertEqual(results, [True] * 6)
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(mgr._settings_applied)

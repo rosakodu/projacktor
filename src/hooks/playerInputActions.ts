@@ -29,6 +29,29 @@ export interface PlayerInputActionContext {
   toggleControls?: () => void;
 }
 
+let lastErrorOverlayActionAt = 0;
+let lastMenuClosedAt = 0;
+
+/** Marks that a track menu just closed so trailing Enter/A does not reopen it. */
+export function markMenuClosedAt(now = Date.now()): void {
+  lastMenuClosedAt = now;
+}
+
+/** Returns true when a track menu closed within the given window in milliseconds. */
+export function isMenuJustClosed(windowMs = 250, now = Date.now()): boolean {
+  return now - lastMenuClosedAt < windowMs;
+}
+
+/** Marks an error overlay button activation so controller A fallback does not double-fire. */
+export function markErrorOverlayActionAt(now = Date.now()): void {
+  lastErrorOverlayActionAt = now;
+}
+
+/** Returns true when an error overlay button fired within the given window in milliseconds. */
+export function isRecentErrorOverlayAction(windowMs = 100, now = Date.now()): boolean {
+  return now - lastErrorOverlayActionAt < windowMs;
+}
+
 function closeMenuAndRestoreFocus(
   menuRef: BoolRef,
   setMenu: (show: boolean) => void,
@@ -63,6 +86,7 @@ export function handlePlayerActivate(ctx: PlayerInputActionContext, onTogglePlay
 
   if (ctx.showSubtitleMenuRef.current) {
     const idx = ctx.activeSubMenuIdxRef.current || 0;
+    markMenuClosedAt();
     if (idx === 0) {
       ctx.selectSubtitleTrack(null);
     } else {
@@ -70,11 +94,6 @@ export function handlePlayerActivate(ctx: PlayerInputActionContext, onTogglePlay
       if (sub && sub.supported !== false) ctx.selectSubtitleTrack(sub.index);
       else ctx.setShowSubtitleMenu(false);
     }
-    return;
-  }
-
-  if (!ctx.showControlsRef.current) {
-    onTogglePlay();
     return;
   }
 
@@ -86,12 +105,29 @@ export function handlePlayerActivate(ctx: PlayerInputActionContext, onTogglePlay
   const gpfocus = doc?.querySelector?.(".projacktor-player-fullscreen .gpfocus") as HTMLElement | null;
   const focusedEl = activeEl || gpfocus;
 
+  const errorOverlay = ctx.containerRef.current?.querySelector?.("[data-error-overlay]") as HTMLElement | null;
+  if (errorOverlay) {
+    const focusedInError = focusedEl && errorOverlay.contains(focusedEl) ? focusedEl : null;
+    if (!focusedInError) {
+      const retryBtn = errorOverlay.querySelector(".ds-btn, button, [tabindex='0']") as HTMLElement | null;
+      retryBtn?.click();
+    }
+    return;
+  }
+
+  if (!ctx.showControlsRef.current) {
+    onTogglePlay();
+    return;
+  }
+
   if (ctx.subtitleBtnRef.current && (ctx.subtitleBtnRef.current === focusedEl || ctx.subtitleBtnRef.current.contains(focusedEl as Node))) {
+    if (Date.now() - lastMenuClosedAt < 250) return;
     ctx.toggleSubtitleMenu();
     return;
   }
 
   if (ctx.audioBtnRef.current && (ctx.audioBtnRef.current === focusedEl || ctx.audioBtnRef.current.contains(focusedEl as Node))) {
+    if (Date.now() - lastMenuClosedAt < 250) return;
     ctx.toggleAudioMenu();
     return;
   }

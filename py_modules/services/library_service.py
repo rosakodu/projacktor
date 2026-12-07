@@ -348,6 +348,11 @@ class LibraryService:
                         mf_path = mf['file_path']
                         if not os.path.isfile(mf_path) or os.path.exists(mf_path + ".aria2"):
                             continue
+                        exp_sz = int(ep.get('size', 0) or 0)
+                        if exp_sz > 0 and mf['file_size'] < exp_sz - 65536:
+                            continue
+                        if exp_sz <= 0 and mf['file_size'] <= 10 * 1024 * 1024:
+                            continue
                         # Sparse check: if blocks are not fully allocated, file is incomplete
                         try:
                             st = os.stat(mf_path)

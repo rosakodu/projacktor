@@ -9,6 +9,7 @@ import { PlayerErrorOverlay } from "./player/PlayerErrorOverlay";
 import { PlayerSubtitleOverlay } from "./player/PlayerSubtitleOverlay";
 import { NextEpisodeOverlay } from "./player/NextEpisodeOverlay";
 import { usePlayerController } from "./player/usePlayerController";
+import { isRecentKeyboardArrow } from "../hooks/playerKeyboard";
 
 export type { AudioTrack, SubtitleTrack };
 
@@ -27,7 +28,8 @@ export interface PlayerModalProps {
 
 export const PlayerModal: FC<PlayerModalProps> = (props) => {
   const {
-    containerRef, videoRef, playBtnRef, subtitleBtnRef, audioBtnRef,
+    containerRef, videoRef, frameHoldCanvasRef, frameHoldVisible,
+    playBtnRef, subtitleBtnRef, audioBtnRef,
     subtitleMenuRef, audioMenuRef, zoomControls, media, nav, torrent,
     playback, seek, subs, gestures, showNextEpisode, loadingNextEpisode, nextEpisodeFailed, playNextEpisode,
   } = usePlayerController(props);
@@ -35,7 +37,12 @@ export const PlayerModal: FC<PlayerModalProps> = (props) => {
   return (
     <Focusable
       ref={containerRef}
-      className={`projacktor-player-fullscreen gpfocus${nav.showControls || showNextEpisode ? "" : " controls-hidden"}`}
+      noFocusRing
+      className={`projacktor-player-fullscreen gpfocus${nav.showControls || showNextEpisode || playback.errorMsg ? "" : " controls-hidden"}`}
+      onGamepadDirection={(evt: any) => {
+        if (isRecentKeyboardArrow(150)) { evt?.preventDefault?.(); evt?.stopPropagation?.(); return false; }
+        return undefined;
+      }}
       style={{
         position: "fixed", inset: 0, width: "100vw", height: "100vh",
         color: "#fff", background: "#000", overflow: "hidden",
@@ -52,23 +59,35 @@ export const PlayerModal: FC<PlayerModalProps> = (props) => {
           display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", cursor: "pointer", zIndex: 1,
         }}
       >
-        <PlayerHUD
-          volumeHudVisible={nav.volumeHudVisible} volume={nav.volume}
-          zoomHudVisible={zoomControls.zoomHudVisible} zoom={zoomControls.zoom}
-          zoomHudBarRef={zoomControls.zoomHudBarRef} zoomHudTextRef={zoomControls.zoomHudTextRef}
-          hasStartedPlayback={playback.hasStartedPlayback} isBuffering={playback.isBuffering}
-          errorMsg={playback.errorMsg} mediaInfo={props.mediaInfo}
-          logoPath={media.logoPath} title={props.title}
-          isOnline={props.isOnline} torrentStatus={torrent.torrentStatus}
-        />
-
         <video
           ref={videoRef} src={media.streamUrl} autoPlay preload="auto"
+          crossOrigin="anonymous"
           muted={!playback.hasStartedPlayback} onError={playback.handleVideoError}
           style={{
             width: "100%", height: "100%", objectFit: "contain", outline: "none", pointerEvents: "none",
             transform: `scale(${zoomControls.zoom.toFixed(3)})`, transformOrigin: "center center", willChange: "transform",
           }}
+        />
+
+        <canvas
+          ref={frameHoldCanvasRef}
+          aria-hidden="true"
+          style={{
+            position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain",
+            pointerEvents: "none", display: frameHoldVisible ? "block" : "none",
+            transform: `scale(${zoomControls.zoom.toFixed(3)})`, transformOrigin: "center center", zIndex: 1,
+          }}
+        />
+
+        <PlayerHUD
+          volumeHudVisible={nav.volumeHudVisible} volume={nav.volume}
+          zoomHudVisible={zoomControls.zoomHudVisible} zoom={zoomControls.zoom}
+          zoomHudBarRef={zoomControls.zoomHudBarRef} zoomHudTextRef={zoomControls.zoomHudTextRef}
+          speedHudVisible={nav.speedHudVisible} playbackRate={nav.playbackRate}
+          hasStartedPlayback={playback.hasStartedPlayback} isBuffering={playback.isBuffering}
+          errorMsg={playback.errorMsg} mediaInfo={props.mediaInfo}
+          logoPath={media.logoPath} title={props.title}
+          isOnline={props.isOnline} torrentStatus={torrent.torrentStatus}
         />
 
         <PlayerErrorOverlay
@@ -80,6 +99,8 @@ export const PlayerModal: FC<PlayerModalProps> = (props) => {
             playback.retryPlayback();
           }}
           onClose={props.closeModal}
+          focusControl={nav.focusControl}
+          onBtnFocus={nav.recordFocusTarget}
         />
 
         <PlayerSubtitleOverlay
@@ -115,9 +136,10 @@ export const PlayerModal: FC<PlayerModalProps> = (props) => {
           selectedAudio={media.selectedAudio} activeAudioMenuIdx={nav.activeAudioMenuIdx}
           onToggleAudioMenu={nav.toggleAudioMenu} onSelectAudio={media.selectAudioTrack}
           onHoverAudioItem={(idx) => { nav.setActiveAudioMenuIdx(idx); nav.activeAudioMenuIdxRef.current = idx; }}
-          onChangeVolume={nav.changeVolume} hasNextEpisode={!!props.nextEpisode}
+          hasNextEpisode={!!props.nextEpisode}
+          hasError={!!playback.errorMsg}
           onPlayPreviousEpisode={props.onPlayPrevious} onPlayNextEpisode={playNextEpisode}
-          onBtnFocus={(el) => { nav.lastFocusedBtnRef.current = el; }}
+          onBtnFocus={(el) => { nav.recordFocusTarget(el); }}
         />
       )}
     </Focusable>

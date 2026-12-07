@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from "react";
+import { API_BASE } from "../../api";
 import { PlayerModalProps } from "../PlayerModal";
 import { usePlayerZoom } from "./usePlayerZoom";
 import { usePlayerProgress } from "./usePlayerProgress";
@@ -14,10 +15,14 @@ import { usePlayerGamepad } from "../../hooks/usePlayerGamepad";
 
 export function usePlayerController({
   filePath, title, isOnline = false, torrentHash, mediaInfo,
-  initialTime, closeModal, nextEpisode, onPlayNext,
+  initialTime, closeModal, nextEpisode, onPlayNext, onPlayPrevious,
 }: PlayerModalProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const frameHoldCanvasRef = useRef<HTMLCanvasElement>(null);
+  const [frameHoldVisible, setFrameHoldVisible] = useState(false);
+  const frameHoldActiveRef = useRef(false);
+  const frameReqIdRef = useRef(0);
   const playBtnRef = useRef<HTMLDivElement>(null);
   const subtitleBtnRef = useRef<HTMLDivElement>(null);
   const audioBtnRef = useRef<HTMLDivElement>(null);
@@ -36,6 +41,47 @@ export function usePlayerController({
     }
     return filePath.startsWith("http://") || filePath.startsWith("https://") ? null : filePath;
   })();
+
+  const holdFrame = useCallback((targetTime?: number) => {
+    const video = videoRef.current;
+    const canvas = frameHoldCanvasRef.current;
+    if (!canvas) return;
+    if (video && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        try { ctx.drawImage(video, 0, 0, canvas.width, canvas.height); } catch {}
+      }
+      frameHoldActiveRef.current = true;
+      setFrameHoldVisible(true);
+    }
+    if (!isOnline && actualFilePath && targetTime !== undefined && targetTime >= 0) {
+      const reqId = ++frameReqIdRef.current;
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        if (!frameHoldActiveRef.current || reqId !== frameReqIdRef.current) return;
+        const c = frameHoldCanvasRef.current;
+        if (!c) return;
+        c.width = img.naturalWidth || c.width || 640;
+        c.height = img.naturalHeight || c.height || 360;
+        const ctx = c.getContext("2d");
+        if (ctx) {
+          try { ctx.drawImage(img, 0, 0, c.width, c.height); } catch {}
+        }
+      };
+      img.src = `${API_BASE}/stream/frame?file=${encodeURIComponent(actualFilePath)}&time=${Math.floor(targetTime)}`;
+    }
+  }, [actualFilePath, isOnline]);
+
+  const clearFrameHold = useCallback(() => {
+    frameReqIdRef.current += 1;
+    if (frameHoldActiveRef.current) {
+      frameHoldActiveRef.current = false;
+      setFrameHoldVisible(false);
+    }
+  }, []);
 
   const [showNextEpisode, setShowNextEpisode] = useState(false);
   const [loadingNextEpisode, setLoadingNextEpisode] = useState(false);
@@ -106,9 +152,10 @@ export function usePlayerController({
     savedStartTime: savedStartTimeRef.current, durationRef, setDuration: media.setDuration,
     hasStartedPlaybackRef, retryCountRef,
     saveProgress: saveProgressRef.current, videoRef, streamUrl: media.streamUrl,
-    setStreamUrl: media.setStreamUrl, volume: nav.volume, torrentStatus: torrent.torrentStatus,
+    setStreamUrl: media.setStreamUrl, volume: nav.volume, playbackRate: nav.playbackRate, torrentStatus: torrent.torrentStatus,
     zeroSeedersCountRef: torrent.zeroSeedersCountRef,
     onPlaybackEnded: () => {
+      clearFrameHold();
       if (!nextEpisode || !onPlayNext) {
         closeModal?.();
         return;
@@ -121,6 +168,7 @@ export function usePlayerController({
       setShowNextEpisode(true);
       endScreenActionRef.current = activateEndScreen;
     },
+    onFrameReady: clearFrameHold,
     resetControlsTimer: nav.resetControlsTimer,
   });
   playbackRef.current = playback;
@@ -131,7 +179,7 @@ export function usePlayerController({
     getStreamUrl: media.getStreamUrl, setBaseTime: playback.setBaseTime, setVideoTime: playback.setVideoTime,
     setBufferedPercent: playback.setBufferedPercent, setStreamUrl: media.setStreamUrl,
     setErrorMsg: playback.setErrorMsg, resetControlsTimer: nav.resetControlsTimer,
-    hasStartedPlaybackRef, retryCountRef,
+    hasStartedPlaybackRef, retryCountRef, onHoldFrame: holdFrame,
   });
   currentPlayheadRef.current = seek.currentPlayhead;
 
@@ -163,14 +211,19 @@ export function usePlayerController({
     togglePlay: playback.togglePlay, toggleAudioMenu: nav.toggleAudioMenu,
     toggleSubtitleMenu: nav.toggleSubtitleMenu, selectAudioTrack: media.selectAudioTrack,
     selectSubtitleTrack: subs.selectSubtitleTrack, seekRelative: seek.seekRelative,
-    commitPendingSeek: seek.commitPendingSeek, changeVolume: nav.changeVolume,
+    seekTo: seek.seekTo, commitPendingSeek: seek.commitPendingSeek, changeVolume: nav.changeVolume,
+    toggleMute: nav.toggleMute, changePlaybackRate: nav.changePlaybackRate, resetPlaybackRate: nav.resetPlaybackRate,
     resetControlsTimer: nav.resetControlsTimer, toggleControls: nav.toggleControls,
-    restoreControlsFocus: nav.restoreControlsFocus, handleMenuDirection: nav.handleMenuDirection,
+    toggleFullscreen: nav.toggleFullscreen, restoreControlsFocus: nav.restoreControlsFocus,
+    revertRecentFocusShift: nav.revertRecentFocusShift, getLastFocusShiftAt: nav.getLastFocusShiftAt, focusControl: nav.focusControl,
+    handleMenuDirection: nav.handleMenuDirection,
+    onPlayNext: nextEpisode ? playNextEpisode : undefined, onPlayPrevious,
     zoom: zoomControls,
   });
 
   return {
-    containerRef, videoRef, playBtnRef, subtitleBtnRef, audioBtnRef, subtitleMenuRef, audioMenuRef,
+    containerRef, videoRef, frameHoldCanvasRef, frameHoldVisible,
+    playBtnRef, subtitleBtnRef, audioBtnRef, subtitleMenuRef, audioMenuRef,
     zoomControls, media, nav, torrent, playback, seek, subs, gestures,
     showNextEpisode, loadingNextEpisode, nextEpisodeFailed, playNextEpisode,
   };

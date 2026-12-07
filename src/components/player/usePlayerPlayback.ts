@@ -18,9 +18,11 @@ interface UsePlayerPlaybackProps {
   streamUrl: string;
   setStreamUrl: React.Dispatch<React.SetStateAction<string>>;
   volume: number;
+  playbackRate?: number;
   torrentStatus: TorrentStatusInfo | null;
   zeroSeedersCountRef: MutableRefObject<number>;
   onPlaybackEnded: () => void;
+  onFrameReady?: () => void;
   resetControlsTimer: () => void;
   hasStartedPlaybackRef?: MutableRefObject<boolean>;
   retryCountRef?: MutableRefObject<number>;
@@ -29,7 +31,7 @@ interface UsePlayerPlaybackProps {
 export function usePlayerPlayback({
   filePath, actualFilePath, title, isOnline, isDirectStream, savedStartTime,
   durationRef, setDuration, saveProgress, videoRef, streamUrl, setStreamUrl,
-  volume, torrentStatus, zeroSeedersCountRef, onPlaybackEnded, resetControlsTimer,
+  volume, playbackRate = 1, torrentStatus, zeroSeedersCountRef, onPlaybackEnded, onFrameReady, resetControlsTimer,
   hasStartedPlaybackRef: externalPlaybackRef, retryCountRef: externalRetryRef,
 }: UsePlayerPlaybackProps) {
   const { t } = useI18n();
@@ -65,13 +67,14 @@ export function usePlayerPlayback({
     if (videoRef.current) {
       videoRef.current.muted = !hasStartedPlayback;
       if (hasStartedPlayback) videoRef.current.volume = volume;
+      videoRef.current.playbackRate = playbackRate;
     }
-  }, [hasStartedPlayback, volume, videoRef]);
+  }, [hasStartedPlayback, volume, playbackRate, streamUrl, videoRef]);
 
   const lastToggleAtRef = useRef<number>(0);
   const togglePlay = useCallback(() => {
     const now = Date.now();
-    if (now - lastToggleAtRef.current < 250) return;
+    if (now - lastToggleAtRef.current < 120) return;
     lastToggleAtRef.current = now;
     const video = videoRef.current;
     if (!video) return;
@@ -160,7 +163,7 @@ export function usePlayerPlayback({
     isDirectStream, savedStartTime, durationRef, setDuration, hasStartedPlaybackRef,
     retryCountRef, saveProgress, setVideoTime, setBufferedPercent,
     setHasStartedPlayback, setIsPlaying, setIsBuffering, setErrorMsg,
-    onPlaybackEnded,
+    onPlaybackEnded, onFrameReady,
   });
 
   useEffect(() => {

@@ -63,7 +63,10 @@ export function useMovieModalGamepad({
     if (!targetBtn) targetBtn = targetCard.querySelector<HTMLElement>(".projacktor-torrent-actions .projacktor-icon-btn");
     if (targetBtn) {
       focusEl(targetBtn);
-      scrollContainerToElement(root, targetCard);
+      const scrollTarget = (targetBtn.closest(
+        ".projacktor-torrent-ep-row, .projacktor-torrent-retry-btn, .projacktor-torrent-header-row"
+      ) as HTMLElement | null) || targetCard;
+      scrollContainerToElement(root, scrollTarget);
       return true;
     }
     return false;
@@ -81,6 +84,10 @@ export function useMovieModalGamepad({
     const btn = epRow.querySelector<HTMLElement>(".projacktor-icon-btn") || epRow;
     if (btn) {
       focusEl(btn);
+      const epBox = card.querySelector<HTMLElement>(".projacktor-torrent-episodes");
+      if (epBox && epBox.scrollHeight > epBox.clientHeight) {
+        scrollContainerToElement(epBox, epRow);
+      }
       scrollContainerToElement(root, epRow);
       return true;
     }
@@ -153,7 +160,9 @@ export function useMovieModalGamepad({
   }, [navigateToCard, navigateToEpisode]);
 
   const handleTorrentFocus = useCallback((e: FocusEvent) => {
-    const item = (e.target as HTMLElement)?.closest?.(".projacktor-torrent-card, .projacktor-torrent-item") as HTMLElement | null;
+    const item = (e.target as HTMLElement)?.closest?.(
+      ".projacktor-torrent-ep-row, .projacktor-torrent-retry-btn, .projacktor-torrent-header-row, .projacktor-torrent-card, .projacktor-torrent-item"
+    ) as HTMLElement | null;
     const container = torrentsRef.current;
     if (item && container) scrollContainerToElement(container, item);
   }, [torrentsRef]);

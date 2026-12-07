@@ -36,6 +36,8 @@ class TorrServerManager:
         self.process = None
         self._running = False
         self._lock = threading.Lock()
+        self._settings_applied = False
+        self._settings_lock = threading.Lock()
 
     def is_running(self, *, report_errors=False):
         try:
@@ -55,59 +57,64 @@ class TorrServerManager:
     def ensure_running(self):
         if self.is_running():
             self._running = True
-            if not getattr(self, '_settings_applied', False):
-                threading.Thread(target=self._ensure_optimal_settings, daemon=True).start()
+            if not self._settings_applied:
+                self._ensure_optimal_settings()
             return True
         logger.warning("TorrServer is not running. Starting it now...")
         res = self.start()
-        if res:
-            threading.Thread(target=self._ensure_optimal_settings, daemon=True).start()
+        if res and not self._settings_applied:
+            self._ensure_optimal_settings()
         return res
 
     def _ensure_optimal_settings(self):
-        if getattr(self, '_settings_applied', False):
-            return
-        try:
-            url = f"{self.base_url}/settings"
-            payload = {
-                "action": "set",
-                "sets": {
-                    "CacheSize": 134217728,        # 128MB RAM cache
-                    "ReaderReadAHead": 95,          # Buffer ahead percentage
-                    "PreloadCache": 3,              # 3% preload buffer (~4MB) for instant 2-4s startup
-                    "UseDisk": False,               # RAM only, zero disk writes
-                    "RemoveCacheOnDrop": False,     # Keep cache across seeks
-                    "ForceEncrypt": False,
-                    "RetrackersMode": 1,
-                    "TorrentDisconnectTimeout": 120,# Keep BT client connected for 2 mins between requests
-                    "ConnectionsLimit": 80,
-                    "PeersListenPort": 0,
-                    "DisableUPNP": True,           # Disable UPnP to avoid router NAT discovery delay
-                    "EnableLPD": True,
-                    "ResponsiveMode": True,
-                    "ShowFSActiveTorr": True,
-                    "StoreSettingsInJson": True,
-                    "TrackTimecode": False
+        with self._settings_lock:
+            if self._settings_applied:
+                return
+            try:
+                url = f"{self.base_url}/settings"
+                payload = {
+                    "action": "set",
+                    "sets": {
+                        "CacheSize": 134217728,        # 128MB RAM cache
+                        "ReaderReadAHead": 95,          # Buffer ahead percentage
+                        "PreloadCache": 3,              # 3% preload buffer (~4MB) for instant 2-4s startup
+                        "UseDisk": False,               # RAM only, zero disk writes
+                        "RemoveCacheOnDrop": False,     # Keep cache across seeks
+                        "ForceEncrypt": False,
+                        "RetrackersMode": 1,
+                        "TorrentDisconnectTimeout": 120,# Keep BT client connected for 2 mins between requests
+                        "ConnectionsLimit": 80,
+                        "PeersListenPort": 0,
+                        "DisableUPNP": True,           # Disable UPnP to avoid router NAT discovery delay
+                        "EnableLPD": True,
+                        "ResponsiveMode": True,
+                        "ShowFSActiveTorr": True,
+                        "StoreSettingsInJson": True,
+                        "TrackTimecode": False
+                    }
                 }
-            }
-            req = urllib.request.Request(
-                url,
-                data=json.dumps(payload).encode('utf-8'),
-                headers={"Content-Type": "application/json"}
-            )
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                if resp.status == 200:
-                    self._settings_applied = True
-                    logger.info("[TorrServer] Successfully applied optimal streaming settings (PreloadCache=3%, CacheSize=128MB)")
-        except Exception as e:
-            logger.debug(f"[TorrServer] Error setting optimal settings: {e}")
+                req = urllib.request.Request(
+                    url,
+                    data=json.dumps(payload).encode('utf-8'),
+                    headers={"Content-Type": "application/json"}
+                )
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    if resp.status == 200:
+                        self._settings_applied = True
+                        logger.info("[TorrServer] Successfully applied optimal streaming settings (PreloadCache=3%, CacheSize=128MB)")
+            except Exception as e:
+                logger.debug(f"[TorrServer] Error setting optimal settings: {e}")
 
     def start(self):
         with self._lock:
             if self.is_running():
                 logger.info(f"TorrServer is already running on port {self.port}")
                 self._running = True
+                if not self._settings_applied:
+                    threading.Thread(target=self._ensure_optimal_settings, daemon=True).start()
                 return True
+
+            self._settings_applied = False
 
             # 1. Gracefully terminate any previous or orphan projacktor-ts processes
             terminate_process(
@@ -229,6 +236,7 @@ class TorrServerManager:
 
             if started:
                 self._running = True
+                threading.Thread(target=self._ensure_optimal_settings, daemon=True).start()
                 return True
             else:
                 logger.error(f"TorrServer failed to respond on port {self.port} within timeout.")
@@ -236,6 +244,7 @@ class TorrServerManager:
 
     def stop(self):
         self._running = False
+        self._settings_applied = False
         logger.info("Stopping TorrServer...")
         terminate_process(
             proc=self.process,

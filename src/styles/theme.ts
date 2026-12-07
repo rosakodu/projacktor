@@ -996,6 +996,35 @@ body.projacktor-magicblack-active [class*="_3FIjYetykQsFYR08l1v7Ls"] {
 }
 
 /* ───── Search History (Недавние поисковые запросы) ───── */
+.projacktor-search-status {
+  padding: 0 52px !important;
+  margin-bottom: 18px !important;
+  box-sizing: border-box !important;
+  width: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  gap: 10px !important;
+}
+
+.projacktor-search-status-text {
+  margin: 0 !important;
+  padding: 10px 14px !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  line-height: 1.4 !important;
+  color: var(--ds-text-dim) !important;
+  background: var(--ds-surface) !important;
+  border: 1px solid var(--ds-border) !important;
+  border-radius: 0px !important;
+}
+
+.projacktor-search-status--error .projacktor-search-status-text {
+  color: #ffacac !important;
+  background: var(--ds-danger-soft) !important;
+  border-color: rgba(255, 80, 80, 0.28) !important;
+}
+
 .projacktor-search-history-section {
   display: flex !important;
   flex-direction: column !important;

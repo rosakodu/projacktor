@@ -454,6 +454,27 @@ div:has(> .projacktor-modal-root) {
   overflow-y: auto !important;
 }
 
+.projacktor-torrents-list--single .projacktor-torrent-episodes {
+  max-height: none !important;
+  overflow-y: visible !important;
+}
+
+.projacktor-torrents-list--compact {
+  padding: 0 !important;
+}
+
+.projacktor-torrents-list--compact .projacktor-torrent-card,
+.projacktor-torrents-list--compact .projacktor-torrent-card:focus-within {
+  background: transparent !important;
+  border: none !important;
+  padding: 2px 0 0 0 !important;
+}
+
+.projacktor-torrents-list--compact .projacktor-torrent-episodes {
+  margin-top: 4px !important;
+  padding-top: 5px !important;
+}
+
 .projacktor-torrent-ep-row {
   display: flex !important;
   align-items: center !important;

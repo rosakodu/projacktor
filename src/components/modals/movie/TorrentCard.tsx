@@ -11,6 +11,7 @@ export interface TorrentCardProps {
   idx: number;
   isFocused: boolean;
   isTorTv: boolean;
+  hideEpisodeToggle?: boolean;
   isExpanded: boolean;
   isCurrentStream: boolean;
   isCurrentDl: boolean;
@@ -37,7 +38,7 @@ export interface TorrentCardProps {
 }
 
 export const TorrentCard: FC<TorrentCardProps> = memo(({
-  torrent, idx, isFocused, isTorTv, isExpanded,
+  torrent, idx, isFocused, isTorTv, hideEpisodeToggle = false, isExpanded,
   isCurrentStream, isCurrentDl, episodes, isEpLoading,
   streamingEpIdx, downloadingEpIdx, sortedTorrentsCount,
   onFocus, onToggleEpisodes, onWatchOnlineMovie, onDownloadTorrent,
@@ -84,17 +85,7 @@ export const TorrentCard: FC<TorrentCardProps> = memo(({
           className="projacktor-torrent-actions"
           onGamepadDirection={(evt: any) => handleCardGamepad(idx, isTorTv && isExpanded, episodes.length, evt)}
         >
-          {isTorTv ? (
-            <Focusable
-              className={`projacktor-icon-btn ${isExpanded ? "projacktor-icon-btn--primary" : ""}`}
-              noFocusRing
-              onActivate={() => onToggleEpisodes(torrent)}
-              onClick={() => onToggleEpisodes(torrent)}
-              title={isExpanded ? t("hideEpisodes") : t("selectEpisode")}
-            >
-              {isEpLoading ? <FaSpinner style={{ animation: "projacktor-spin 0.9s linear infinite" }} /> : <FaList />}
-            </Focusable>
-          ) : (
+          {!isTorTv ? (
             <Focusable
               className="projacktor-icon-btn projacktor-icon-btn--primary"
               noFocusRing
@@ -104,7 +95,17 @@ export const TorrentCard: FC<TorrentCardProps> = memo(({
             >
               {isCurrentStream ? <FaSpinner style={{ animation: "projacktor-spin 0.9s linear infinite" }} /> : <FaPlay style={{ marginLeft: 1 }} />}
             </Focusable>
-          )}
+          ) : !hideEpisodeToggle ? (
+            <Focusable
+              className={`projacktor-icon-btn ${isExpanded ? "projacktor-icon-btn--primary" : ""}`}
+              noFocusRing
+              onActivate={() => onToggleEpisodes(torrent)}
+              onClick={() => onToggleEpisodes(torrent)}
+              title={isExpanded ? t("hideEpisodes") : t("selectEpisode")}
+            >
+              {isEpLoading ? <FaSpinner style={{ animation: "projacktor-spin 0.9s linear infinite" }} /> : <FaList />}
+            </Focusable>
+          ) : null}
 
           <Focusable
             className="projacktor-icon-btn"

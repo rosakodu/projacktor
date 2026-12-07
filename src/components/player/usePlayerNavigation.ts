@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback, RefObject, MutableRefObject } from "react";
+import { isMenuJustClosed, markMenuClosedAt } from "../../hooks/playerInputActions";
 import { setPlayerActive } from "../../runtime/homeInputBus";
 import { getActiveDocument } from "../../runtime/activeDoc";
 import { playNavSound } from "../../runtime/navSound";
@@ -51,12 +52,29 @@ export function usePlayerNavigation({
       ? (selectedSubtitle as any).current : (selectedSubtitle ?? null);
   }, [selectedSubtitle]);
 
-  const { volume, volumeHudVisible, lastFocusedBtnRef, changeVolume, focusControl, restoreControlsFocus } =
-    usePlayerFocusVolume({ containerRef, videoRef, playBtnRef });
+  const {
+    volume, volumeHudVisible, playbackRate, speedHudVisible, lastFocusedBtnRef,
+    changeVolume, toggleMute, changePlaybackRate, resetPlaybackRate,
+    focusControl, recordFocusTarget, getLastFocusShiftAt, revertRecentFocusShift, restoreControlsFocus,
+  } = usePlayerFocusVolume({ containerRef, videoRef, playBtnRef });
 
   useEffect(() => {
-    setPlayerActive(true); containerRef.current?.requestFullscreen?.().catch(() => {});
-    return () => { setPlayerActive(false); if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); };
+    const container = containerRef.current;
+    setPlayerActive(true);
+    container?.requestFullscreen?.().catch(() => {});
+    return () => {
+      setPlayerActive(false);
+      const doc = getActiveDocument(container) || document;
+      if (doc.fullscreenElement) doc.exitFullscreen?.().catch(() => {});
+    };
+  }, [containerRef]);
+
+  const toggleFullscreen = useCallback(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const doc = getActiveDocument(container) || document;
+    if (doc.fullscreenElement) doc.exitFullscreen?.().catch(() => {});
+    else container.requestFullscreen?.().catch(() => {});
   }, [containerRef]);
 
   const clearControlsTimeout = useCallback(() => {
@@ -94,22 +112,40 @@ export function usePlayerNavigation({
     }
   }, [subtitleTracks.length, audioTracks.length, subtitleMenuRef, audioMenuRef]);
 
+  const setShowAudioMenu = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
+    setAudioMenuVisible((prev) => {
+      const val = typeof next === "function" ? next(prev) : next;
+      if (prev && !val) markMenuClosedAt();
+      return val;
+    });
+  }, [setAudioMenuVisible]);
+
+  const setShowSubtitleMenu = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
+    setSubtitleMenuVisible((prev) => {
+      const val = typeof next === "function" ? next(prev) : next;
+      if (prev && !val) markMenuClosedAt();
+      return val;
+    });
+  }, [setSubtitleMenuVisible]);
+
   const lastSubToggleRef = useRef<number>(0);
   const toggleSubtitleMenu = useCallback(() => {
+    if (!showSubtitleMenuRef.current && isMenuJustClosed()) return;
     if (Date.now() - lastSubToggleRef.current < 250) return;
     lastSubToggleRef.current = Date.now();
     setControlsVisible(true);
-    setSubtitleMenuVisible((prev) => !prev);
-    setAudioMenuVisible(false);
-  }, [setControlsVisible, setSubtitleMenuVisible, setAudioMenuVisible]);
+    setShowSubtitleMenu((prev) => !prev);
+    setShowAudioMenu(false);
+  }, [setControlsVisible, setShowSubtitleMenu, setShowAudioMenu, showSubtitleMenuRef]);
   const lastAudioToggleRef = useRef<number>(0);
   const toggleAudioMenu = useCallback(() => {
+    if (!showAudioMenuRef.current && isMenuJustClosed()) return;
     if (Date.now() - lastAudioToggleRef.current < 250) return;
     lastAudioToggleRef.current = Date.now();
     setControlsVisible(true);
-    setAudioMenuVisible((prev) => !prev);
-    setSubtitleMenuVisible(false);
-  }, [setControlsVisible, setAudioMenuVisible, setSubtitleMenuVisible]);
+    setShowAudioMenu((prev) => !prev);
+    setShowSubtitleMenu(false);
+  }, [setControlsVisible, setShowAudioMenu, setShowSubtitleMenu, showAudioMenuRef]);
 
   useEffect(() => {
     if (showAudioMenu || showSubtitleMenu) clearControlsTimeout();
@@ -152,6 +188,9 @@ export function usePlayerNavigation({
   useEffect(() => {
     const wasHidden = !prevShowControlsRef.current;
     prevShowControlsRef.current = showControls;
+    if (containerRef.current?.querySelector?.("[data-error-overlay]")) {
+      return undefined;
+    }
     if (showControls && wasHidden && !showSubtitleMenu && !showAudioMenu) {
       const t = setTimeout(() => restoreControlsFocus(), 40);
       return () => clearTimeout(t);
@@ -165,12 +204,12 @@ export function usePlayerNavigation({
 
   return {
     showControls, setShowControls: setControlsVisible, showControlsRef,
-    showAudioMenu, setShowAudioMenu: setAudioMenuVisible, showAudioMenuRef,
-    showSubtitleMenu, setShowSubtitleMenu: setSubtitleMenuVisible, showSubtitleMenuRef,
-    volume, volumeHudVisible, activeSubMenuIdx, setActiveSubMenuIdx, activeSubMenuIdxRef,
+    showAudioMenu, setShowAudioMenu, showAudioMenuRef,
+    showSubtitleMenu, setShowSubtitleMenu, showSubtitleMenuRef,
+    volume, volumeHudVisible, playbackRate, speedHudVisible, activeSubMenuIdx, setActiveSubMenuIdx, activeSubMenuIdxRef,
     activeAudioMenuIdx, setActiveAudioMenuIdx, activeAudioMenuIdxRef, lastFocusedBtnRef,
-    resetControlsTimer, hideControls, toggleControls, changeVolume,
-    focusControl, restoreControlsFocus, handleMenuDirection,
-    toggleSubtitleMenu, toggleAudioMenu,
+    resetControlsTimer, hideControls, toggleControls, toggleFullscreen, changeVolume, toggleMute,
+    changePlaybackRate, resetPlaybackRate, focusControl, recordFocusTarget, getLastFocusShiftAt, revertRecentFocusShift,
+    restoreControlsFocus, handleMenuDirection, toggleSubtitleMenu, toggleAudioMenu,
   };
 }

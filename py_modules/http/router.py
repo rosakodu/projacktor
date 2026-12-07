@@ -32,7 +32,7 @@ class HttpRouter:
 
 def build_default_router() -> HttpRouter:
     """Constructs and registers all standard Projacktor HTTP routes."""
-    from .stream import handle_stream, handle_stream_stop, handle_stream_probe, handle_stream_torrent_status
+    from .stream import handle_stream, handle_stream_stop, handle_stream_probe, handle_stream_torrent_status, handle_stream_frame
     from .subtitles import handle_stream_subtitles
     from .image import handle_image_proxy
     from .proxy import handle_tmdb, handle_jacred_search, handle_jacred_status, handle_torrserver_prewarm
@@ -57,6 +57,7 @@ def build_default_router() -> HttpRouter:
     r.register("GET", "/api/stream/probe", handle_stream_probe)
     r.register("GET", "/api/stream/torrent_status", handle_stream_torrent_status)
     r.register("GET", "/api/stream/subtitles", handle_stream_subtitles)
+    r.register("GET", "/api/stream/frame", handle_stream_frame)
     r.register("GET", "/api/stream", handle_stream)
     r.register("GET", "/api/torrserver/prewarm", handle_torrserver_prewarm)
     r.register("GET", "/api/settings", handle_settings_get)

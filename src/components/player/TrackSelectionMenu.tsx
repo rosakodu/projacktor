@@ -38,6 +38,7 @@ export const TrackSelectionMenu: FC<TrackSelectionMenuProps> = ({
   return (
     <Focusable
       ref={menuRef}
+      noFocusRing
       flow-children="column"
       className="projacktor-player-dropdown-menu"
       onCancel={() => {
@@ -72,6 +73,7 @@ export const TrackSelectionMenu: FC<TrackSelectionMenuProps> = ({
             {t("subtitles")}
           </div>
           <Focusable
+            noFocusRing
             className={`ds-btn ds-btn--compact ${activeIdx === 0 ? "gpfocus active-nav" : ""}`}
             data-selected={selectedSubtitle === null ? "true" : undefined}
             onActivate={(e?: any) => {
@@ -111,6 +113,7 @@ export const TrackSelectionMenu: FC<TrackSelectionMenuProps> = ({
               return (
                 <Focusable
                   key={sub.index}
+                  noFocusRing
                   className={`ds-btn ds-btn--compact ${isNavActive ? "gpfocus active-nav" : ""}`}
                   data-selected={isSelected ? "true" : undefined}
                   onActivate={(e?: any) => {
@@ -170,6 +173,7 @@ export const TrackSelectionMenu: FC<TrackSelectionMenuProps> = ({
               return (
                 <Focusable
                   key={track.index}
+                  noFocusRing
                   className={`ds-btn ds-btn--compact ${isNavActive ? "gpfocus active-nav" : ""}`}
                   data-selected={isSelected ? "true" : undefined}
                   onActivate={(e?: any) => {

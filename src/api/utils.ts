@@ -52,47 +52,48 @@ export function formatSpeed(bytesPerSec: number): string {
   return (bytesPerSec / 1048576).toFixed(1) + (isEn ? " MB/s" : " МБ/с");
 }
 
+export function getEpisodeSortKey(rawName: string): { season: number; episode: number; name: string } {
+  const name = rawName || "";
+  // 1. S01E02, s1e2, s01.e02
+  const sExMatch = name.match(/[sS](\d+)[\.\s_-]*[eE](\d+)/);
+  if (sExMatch) {
+    return { season: parseInt(sExMatch[1], 10), episode: parseInt(sExMatch[2], 10), name };
+  }
+  // 2. 1x02, 01x02
+  const xMatch = name.match(/(\d+)[xX](\d+)/);
+  if (xMatch) {
+    return { season: parseInt(xMatch[1], 10), episode: parseInt(xMatch[2], 10), name };
+  }
+  // 3. Season / Сезон
+  const sMatch = name.match(/(?:[sS]eason|[сС]езон)\s*(\d+)/i);
+  const season = sMatch ? parseInt(sMatch[1], 10) : 1;
+  // 4. Episode / Серия / Сер / Эпизод
+  const eMatch = name.match(/(?:[eE]pisode|[eE]p\.?|[сС]ерия|[сС]ер\.?|[эЭ]пизод)\s*(\d+)/i);
+  if (eMatch) {
+    return { season, episode: parseInt(eMatch[1], 10), name };
+  }
+  // 5. Number before серия/сер/выпуск/эпизод
+  const eMatch2 = name.match(/(\d+)\s*(?:серия|сер|выпуск|эпизод)/i);
+  if (eMatch2) {
+    return { season, episode: parseInt(eMatch2[1], 10), name };
+  }
+  // 6. Clean tags and match standalone number: e.g. "Berserk 01.mkv", "One Piece - 100"
+  const cleaned = name
+    .replace(/\b(1080p|720p|480p|2160p|4k|x264|x265|h264|h265|hevc|bdrip|web-dl|webrip|dvdrip|aac|dts|flac|mp3|rus|eng|jap|sub|dub)\b/gi, " ")
+    .replace(/\b(19\d\d|20\d\d)\b/g, " ");
+  const numMatch = cleaned.match(/(?:^|[\s\-_\.#])(\d{1,4})(?:v\d)?(?:[\s\-_\.#]|$)/);
+  if (numMatch) {
+    return { season, episode: parseInt(numMatch[1], 10), name };
+  }
+  return { season, episode: 999999, name };
+}
+
 export function sortEpisodes<T extends { name?: string; path?: string }>(episodes: T[]): T[] {
   if (!Array.isArray(episodes)) return [];
-  const getSortKey = (ep: T) => {
-    const name = ep.name || ep.path || "";
-    // 1. S01E02, s1e2, s01.e02
-    const sExMatch = name.match(/[sS](\d+)[\.\s_-]*[eE](\d+)/);
-    if (sExMatch) {
-      return { season: parseInt(sExMatch[1], 10), episode: parseInt(sExMatch[2], 10), name };
-    }
-    // 2. 1x02, 01x02
-    const xMatch = name.match(/(\d+)[xX](\d+)/);
-    if (xMatch) {
-      return { season: parseInt(xMatch[1], 10), episode: parseInt(xMatch[2], 10), name };
-    }
-    // 3. Season / Сезон
-    const sMatch = name.match(/(?:[sS]eason|[сС]езон)\s*(\d+)/i);
-    const season = sMatch ? parseInt(sMatch[1], 10) : 1;
-    // 4. Episode / Серия / Сер / Эпизод
-    const eMatch = name.match(/(?:[eE]pisode|[eE]p\.?|[сС]ерия|[сС]ер\.?|[эЭ]пизод)\s*(\d+)/i);
-    if (eMatch) {
-      return { season, episode: parseInt(eMatch[1], 10), name };
-    }
-    // 5. Number before серия/сер/выпуск/эпизод
-    const eMatch2 = name.match(/(\d+)\s*(?:серия|сер|выпуск|эпизод)/i);
-    if (eMatch2) {
-      return { season, episode: parseInt(eMatch2[1], 10), name };
-    }
-    // 6. Clean tags and match standalone number: e.g. "Berserk 01.mkv", "One Piece - 100"
-    const cleaned = name
-      .replace(/\b(1080p|720p|480p|2160p|4k|x264|x265|h264|h265|hevc|bdrip|web-dl|webrip|dvdrip|aac|dts|flac|mp3|rus|eng|jap|sub|dub)\b/gi, " ")
-      .replace(/\b(19\d\d|20\d\d)\b/g, " ");
-    const numMatch = cleaned.match(/(?:^|[\s\-_\.#])(\d{1,4})(?:v\d)?(?:[\s\-_\.#]|$)/);
-    if (numMatch) {
-      return { season, episode: parseInt(numMatch[1], 10), name };
-    }
-    return { season, episode: 999999, name };
-  };
 
   return [...episodes].sort((a, b) => {
-    const keyA = getSortKey(a);
-    const keyB = getSortKey(b);
+    const keyA = getEpisodeSortKey(a.name || a.path || "");
+    const keyB = getEpisodeSortKey(b.name || b.path || "");
     if (keyA.season !== keyB.season) return keyA.season - keyB.season;
     if (keyA.episode !== keyB.episode) return keyA.episode - keyB.episode;
     return keyA.name.localeCompare(keyB.name, undefined, { numeric: true, sensitivity: "base" });

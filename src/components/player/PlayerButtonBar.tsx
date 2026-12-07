@@ -52,7 +52,7 @@ export const PlayerButtonBar: FC<PlayerButtonBarProps> = memo(({
 
   const renderEpisodeButton = (label: string, Icon: typeof FaStepForward, onPlay?: () => void) => onPlay && (
     <Focusable
-      tabIndex={isFocusDisabled ? -1 : 0} noFocusRing={isFocusDisabled}
+      tabIndex={isFocusDisabled ? -1 : 0} noFocusRing
       className="ds-btn ds-btn--compact ds-btn--icon"
       role="button"
       aria-label={label}
@@ -72,7 +72,7 @@ export const PlayerButtonBar: FC<PlayerButtonBarProps> = memo(({
       {renderEpisodeButton(t("previousEpisode"), FaStepBackward, onPlayPreviousEpisode)}
 
       <Focusable
-        tabIndex={isFocusDisabled ? -1 : 0} noFocusRing={isFocusDisabled}
+        tabIndex={isFocusDisabled ? -1 : 0} noFocusRing
         className="ds-btn ds-btn--compact ds-btn--icon"
         onFocus={handleBtnFocus} onBlur={handleBtnBlur}
         onActivate={(e?: any) => { if (isAnyMenuOpen) return; e?.stopPropagation?.(); onSeekRelative(-10); }}
@@ -85,7 +85,7 @@ export const PlayerButtonBar: FC<PlayerButtonBarProps> = memo(({
       </Focusable>
 
       <Focusable
-        ref={playBtnRef} tabIndex={isFocusDisabled ? -1 : 0} noFocusRing={isFocusDisabled}
+        ref={playBtnRef} tabIndex={isFocusDisabled ? -1 : 0} noFocusRing
         className="ds-btn ds-btn--primary ds-btn--compact ds-btn--icon"
         onFocus={handleBtnFocus} onBlur={handleBtnBlur}
         onActivate={(e?: any) => { if (isAnyMenuOpen) return; e?.stopPropagation?.(); onTogglePlay(); }}
@@ -98,7 +98,7 @@ export const PlayerButtonBar: FC<PlayerButtonBarProps> = memo(({
       </Focusable>
 
       <Focusable
-        tabIndex={isFocusDisabled ? -1 : 0} noFocusRing={isFocusDisabled}
+        tabIndex={isFocusDisabled ? -1 : 0} noFocusRing
         className="ds-btn ds-btn--compact ds-btn--icon"
         onFocus={handleBtnFocus} onBlur={handleBtnBlur}
         onActivate={(e?: any) => { if (isAnyMenuOpen) return; e?.stopPropagation?.(); onSeekRelative(10); }}
@@ -114,7 +114,7 @@ export const PlayerButtonBar: FC<PlayerButtonBarProps> = memo(({
 
       {currentPlayhead > 30 && (
         <Focusable
-          tabIndex={isFocusDisabled ? -1 : 0} noFocusRing={isFocusDisabled}
+          tabIndex={isFocusDisabled ? -1 : 0} noFocusRing
           className="ds-btn ds-btn--compact ds-btn--icon"
           onFocus={handleBtnFocus} onBlur={handleBtnBlur}
           onActivate={(e?: any) => { if (isAnyMenuOpen) return; e?.stopPropagation?.(); onSeekTo(0); }}
@@ -128,7 +128,7 @@ export const PlayerButtonBar: FC<PlayerButtonBarProps> = memo(({
       )}
 
       <Focusable
-        ref={subtitleBtnRef} tabIndex={isFocusDisabled ? -1 : 0} noFocusRing={isFocusDisabled}
+        ref={subtitleBtnRef} tabIndex={isFocusDisabled ? -1 : 0} noFocusRing
         className="ds-btn ds-btn--compact ds-btn--icon"
         onFocus={handleBtnFocus} onBlur={handleBtnBlur}
         onActivate={(e?: any) => { e?.stopPropagation?.(); onToggleSubtitleMenu(); }}
@@ -146,7 +146,7 @@ export const PlayerButtonBar: FC<PlayerButtonBarProps> = memo(({
       </Focusable>
 
       <Focusable
-        ref={audioBtnRef} tabIndex={isFocusDisabled ? -1 : 0} noFocusRing={isFocusDisabled}
+        ref={audioBtnRef} tabIndex={isFocusDisabled ? -1 : 0} noFocusRing
         className="ds-btn ds-btn--compact ds-btn--icon"
         onFocus={handleBtnFocus} onBlur={handleBtnBlur}
         onActivate={(e?: any) => { e?.stopPropagation?.(); onToggleAudioMenu(); }}

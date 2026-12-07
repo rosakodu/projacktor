@@ -8,8 +8,15 @@ import {
   handlePlayerActivate,
   handlePlayerBack,
   handlePlayerToggleControls,
+  isRecentErrorOverlayAction,
   type PlayerInputActionContext,
 } from "./playerInputActions";
+import {
+  createPlayerKeyboardHandler,
+  isRecentKeyboardArrow,
+  isRecentVgpOkButton,
+  markVgpOkButtonAt,
+} from "./playerKeyboard";
 
 interface UsePlayerGamepadParams {
   containerRef: RefObject<HTMLDivElement | null>;
@@ -34,12 +41,22 @@ interface UsePlayerGamepadParams {
   selectAudioTrack: (trackIndex: number) => void;
   selectSubtitleTrack: (trackIndex: number | string | null) => void;
   seekRelative: (delta: number, step?: number) => void;
+  seekTo?: (sec: number) => void;
   commitPendingSeek?: () => void;
   changeVolume: (delta: number) => void;
+  toggleMute?: () => void;
+  changePlaybackRate?: (delta: number) => void;
+  resetPlaybackRate?: () => void;
   resetControlsTimer: () => void;
   toggleControls?: () => void;
+  toggleFullscreen?: () => void;
   restoreControlsFocus?: () => void;
+  revertRecentFocusShift?: (windowMs?: number) => void;
+  getLastFocusShiftAt?: () => number;
+  focusControl?: (el: HTMLElement) => void;
   handleMenuDirection: (dir: "up" | "down", menuKey: "sub" | "audio") => void;
+  onPlayNext?: () => void;
+  onPlayPrevious?: () => void;
 
   // Zoom controls can be passed as a single hook object
   zoom?: UsePlayerZoomReturn;
@@ -82,12 +99,22 @@ export function usePlayerGamepad(props: UsePlayerGamepadParams) {
     selectAudioTrack,
     selectSubtitleTrack,
     seekRelative,
+    seekTo,
     commitPendingSeek,
     changeVolume,
+    toggleMute,
+    changePlaybackRate,
+    resetPlaybackRate,
     resetControlsTimer,
     toggleControls,
+    toggleFullscreen,
     restoreControlsFocus,
+    revertRecentFocusShift,
+    getLastFocusShiftAt,
+    focusControl,
     handleMenuDirection,
+    onPlayNext,
+    onPlayPrevious,
     zoom,
   } = props;
 
@@ -120,6 +147,15 @@ export function usePlayerGamepad(props: UsePlayerGamepadParams) {
     let lastSeekAt = 0;
     let lastVolumeAt = 0;
     let lastToggleAt = 0;
+    const errorFallbackTimers = new Set<number>();
+
+    const scheduleErrorFallback = (fn: () => void, delayMs: number) => {
+      const id = window.setTimeout(() => {
+        errorFallbackTimers.delete(id);
+        fn();
+      }, delayMs);
+      errorFallbackTimers.add(id);
+    };
 
     const inputCtx: PlayerInputActionContext = {
       containerRef,
@@ -152,6 +188,67 @@ export function usePlayerGamepad(props: UsePlayerGamepadParams) {
           endScreenActionRef.current();
         } else if (e.pressed && (e.button === RawButton.B || e.button === 1)) {
           handlePlayerBack(inputCtx);
+        }
+        return;
+      }
+
+      const errorOverlay = containerRef.current?.querySelector("[data-error-overlay]") as HTMLElement | null;
+      if (errorOverlay) {
+        if (!e.pressed) return;
+        if (e.button === RawButton.B || e.button === 1) {
+          handlePlayerBack(inputCtx);
+          return;
+        }
+        if (e.button === RawButton.A || e.button === 0) {
+          if (isRecentVgpOkButton(100) || isRecentErrorOverlayAction(100)) return;
+          scheduleErrorFallback(() => {
+            if (!errorOverlay.isConnected || isRecentErrorOverlayAction(100) || isRecentVgpOkButton(100)) return;
+            const doc = getActiveDocument(errorOverlay) || document;
+            const active = doc?.activeElement as HTMLElement | null;
+            const buttons = Array.from(errorOverlay.querySelectorAll<HTMLElement>(".ds-btn, button, [tabindex]"))
+              .filter((el) => el.getAttribute("tabindex") !== "-1");
+            const target = buttons.find((b) => b === active || (active ? b.contains(active) : false)) || buttons[0];
+            target?.click();
+          }, 30);
+          return;
+        }
+        const isLeft =
+          e.button === RawButton.DPAD_LEFT ||
+          e.button === RawButton.LEFTSTICK_LEFT ||
+          e.button === RawButton.LEFTPAD_LEFT ||
+          e.button === 7 ||
+          e.button === 12 ||
+          e.button === 22;
+        const isRight =
+          e.button === RawButton.DPAD_RIGHT ||
+          e.button === RawButton.LEFTSTICK_RIGHT ||
+          e.button === RawButton.LEFTPAD_RIGHT ||
+          e.button === 5 ||
+          e.button === 13 ||
+          e.button === 23;
+        if ((isLeft || isRight) && !isRecentKeyboardArrow(150)) {
+          const doc = getActiveDocument(errorOverlay) || document;
+          const beforeActive = doc?.activeElement as HTMLElement | null;
+          const beforeShiftAt = getLastFocusShiftAt?.() ?? 0;
+          const delta = isLeft ? -1 : 1;
+          scheduleErrorFallback(() => {
+            if (!errorOverlay.isConnected || isRecentKeyboardArrow(150)) return;
+            const currentShiftAt = getLastFocusShiftAt?.() ?? 0;
+            const currentActive = doc?.activeElement as HTMLElement | null;
+            const nativeShifted = currentShiftAt > beforeShiftAt
+              || (currentActive && currentActive !== beforeActive && errorOverlay.contains(currentActive));
+            if (nativeShifted) return;
+            const buttons = Array.from(errorOverlay.querySelectorAll<HTMLElement>(".ds-btn, button, [tabindex]"))
+              .filter((el) => el.getAttribute("tabindex") !== "-1");
+            if (buttons.length === 0) return;
+            let cur = buttons.findIndex((b) => b === currentActive || (currentActive ? b.contains(currentActive) : false));
+            if (cur === -1) cur = buttons.findIndex((b) => b.classList.contains("gpfocus"));
+            const next = cur === -1 ? 0 : (cur + delta + buttons.length) % buttons.length;
+            const targetBtn = buttons[next];
+            if (!targetBtn) return;
+            if (focusControl) focusControl(targetBtn);
+            else targetBtn.focus();
+          }, 25);
         }
         return;
       }
@@ -347,168 +444,47 @@ export function usePlayerGamepad(props: UsePlayerGamepadParams) {
       resetControlsTimer();
     });
 
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (endScreenActionRef?.current) {
-        if (!["Enter", " ", "Escape", "Backspace"].includes(e.key)) return;
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        if (e.repeat) return;
-        if (e.key === "Enter" || e.key === " ") endScreenActionRef.current();
-        else handlePlayerBack(inputCtx);
-        return;
-      }
-      const isVolumeOrZoom =
-        e.key === "ArrowUp" ||
-        e.key === "ArrowDown" ||
-        e.key === "+" ||
-        e.key === "=" ||
-        e.key === "-" ||
-        e.key === "_";
+    const handleKeyDown = createPlayerKeyboardHandler({
+      ...inputCtx,
+      endScreenActionRef,
+      seekRelative,
+      seekTo,
+      changeVolume,
+      toggleMute,
+      changePlaybackRate,
+      resetPlaybackRate,
+      togglePlay,
+      toggleFullscreen,
+      restoreControlsFocus,
+      revertRecentFocusShift,
+      focusControl,
+      handleMenuDirection,
+      applyZoomStep,
+      resetZoom,
+      onPlayNext,
+      onPlayPrevious,
+    });
 
-      if (!isVolumeOrZoom) {
-        setShowControls(true);
-        resetControlsTimer();
-      } else if (showControlsRef.current) {
-        resetControlsTimer();
-      }
-
-      if (e.key === "PageUp" || (e as any).code === "PageUp") {
-        e.preventDefault();
-        e.stopPropagation();
-        (e as any).stopImmediatePropagation?.();
-        seekRelative(-10, 10);
-        triggerHaptic("medium", "left");
-        commitPendingSeek?.();
-        setShowControls(true);
-        resetControlsTimer();
-        return;
-      }
-
-      if (e.key === "PageDown" || (e as any).code === "PageDown") {
-        e.preventDefault();
-        e.stopPropagation();
-        (e as any).stopImmediatePropagation?.();
-        seekRelative(10, 10);
-        triggerHaptic("medium", "right");
-        commitPendingSeek?.();
-        setShowControls(true);
-        resetControlsTimer();
-        return;
-      }
-
-      if (e.key === "Escape" || e.key === "Backspace") {
-        e.preventDefault();
-        e.stopPropagation();
-        (e as any).stopImmediatePropagation?.();
-        handlePlayerBack(inputCtx);
-        return;
-      }
-
-      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-        if (!showControlsRef.current) {
-          e.preventDefault();
-          e.stopPropagation();
-          (e as any).stopImmediatePropagation?.();
-          setShowControls(true);
-          resetControlsTimer();
-          if (restoreControlsFocus) {
-            setTimeout(restoreControlsFocus, 30);
-          }
+    const handledVgpOkEvents = new WeakSet<Event>();
+    const handleVgpButtonDown = (evt: any) => {
+      if (handledVgpOkEvents.has(evt) || evt?.detail?.button !== 1) return;
+      handledVgpOkEvents.add(evt);
+      const container = containerRef.current;
+      const target = evt?.target as HTMLElement | null;
+      if (!container || !target || !container.contains(target) || target === container) return;
+      if (showAudioMenuRef.current || showSubtitleMenuRef.current) {
+        // Prevent Steam Big Picture OK event on background control buttons from toggling menu closed.
+        if (target.closest(".projacktor-player-controls-bar") && !target.closest(".projacktor-player-dropdown-menu")) {
+          try {
+            evt.preventDefault?.();
+            evt.stopPropagation?.();
+            evt.stopImmediatePropagation?.();
+          } catch {}
           return;
         }
-        resetControlsTimer();
-        return;
       }
-
-      if (e.key === " " || e.key === "Enter" || e.key === "k" || e.key === "K") {
-        e.preventDefault();
-        e.stopPropagation();
-        (e as any).stopImmediatePropagation?.();
-        handlePlayerActivate(inputCtx, togglePlay);
-      } else if (e.key === "j" || e.key === "J") {
-        e.preventDefault();
-        e.stopPropagation();
-        (e as any).stopImmediatePropagation?.();
-        seekRelative(-10, 10);
-        triggerHaptic("medium", "left");
-        commitPendingSeek?.();
-      } else if (e.key === "l" || e.key === "L") {
-        e.preventDefault();
-        e.stopPropagation();
-        (e as any).stopImmediatePropagation?.();
-        seekRelative(10, 10);
-        triggerHaptic("medium", "right");
-        commitPendingSeek?.();
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        e.stopPropagation();
-        (e as any).stopImmediatePropagation?.();
-        if (showAudioMenuRef.current) {
-          handleMenuDirection("up", "audio");
-          setShowControls(true);
-          resetControlsTimer();
-          return;
-        }
-        if (showSubtitleMenuRef.current) {
-          handleMenuDirection("up", "sub");
-          setShowControls(true);
-          resetControlsTimer();
-          return;
-        }
-        changeVolume(0.05);
-        if (showControlsRef.current) {
-          resetControlsTimer();
-        }
-      } else if (e.key === "ArrowDown") {
-        e.preventDefault();
-        e.stopPropagation();
-        (e as any).stopImmediatePropagation?.();
-        if (showAudioMenuRef.current) {
-          handleMenuDirection("down", "audio");
-          setShowControls(true);
-          resetControlsTimer();
-          return;
-        }
-        if (showSubtitleMenuRef.current) {
-          handleMenuDirection("down", "sub");
-          setShowControls(true);
-          resetControlsTimer();
-          return;
-        }
-        changeVolume(-0.05);
-        if (showControlsRef.current) {
-          resetControlsTimer();
-        }
-      } else if (e.key === "y" || e.key === "Y") {
-        e.preventDefault();
-        e.stopPropagation();
-        (e as any).stopImmediatePropagation?.();
-        toggleAudioMenu();
-      } else if (e.key === "c" || e.key === "C" || e.key === "x" || e.key === "X") {
-        e.preventDefault();
-        e.stopPropagation();
-        (e as any).stopImmediatePropagation?.();
-        toggleSubtitleMenu();
-      } else if (e.key === "-" || e.key === "_") {
-        e.preventDefault();
-        e.stopPropagation();
-        (e as any).stopImmediatePropagation?.();
-        applyZoomStep(-0.01);
-      } else if (e.key === "+" || e.key === "=") {
-        e.preventDefault();
-        e.stopPropagation();
-        (e as any).stopImmediatePropagation?.();
-        applyZoomStep(+0.01);
-      } else if (e.key === "0") {
-        e.preventDefault();
-        e.stopPropagation();
-        (e as any).stopImmediatePropagation?.();
-        resetZoom();
-      } else if (e.key === "h" || e.key === "H") {
-        e.preventDefault();
-        e.stopPropagation();
-        (e as any).stopImmediatePropagation?.();
-        handlePlayerToggleControls(inputCtx);
+      if (target.closest(".ds-btn, button, .projacktor-player-dropdown-menu [tabindex='0']")) {
+        markVgpOkButtonAt();
       }
     };
 
@@ -529,6 +505,7 @@ export function usePlayerGamepad(props: UsePlayerGamepadParams) {
         t.addEventListener("mousemove", handleActivity);
         t.addEventListener("pointermove", handleActivity);
         t.addEventListener("keydown", handleKeyDown as any, true);
+        t.addEventListener("vgp_onbuttondown", handleVgpButtonDown as any, true);
         t.addEventListener("click", handleActivity);
         t.addEventListener("touchstart", handleActivity);
       } catch {}
@@ -536,6 +513,8 @@ export function usePlayerGamepad(props: UsePlayerGamepadParams) {
 
     return () => {
       unController();
+      errorFallbackTimers.forEach((id) => window.clearTimeout(id));
+      errorFallbackTimers.clear();
       if (zoomAnimFrameRef && zoomAnimFrameRef.current !== null) {
         cancelAnimationFrame(zoomAnimFrameRef.current);
         (zoomAnimFrameRef as any).current = null;
@@ -549,6 +528,7 @@ export function usePlayerGamepad(props: UsePlayerGamepadParams) {
           t.removeEventListener("mousemove", handleActivity);
           t.removeEventListener("pointermove", handleActivity);
           t.removeEventListener("keydown", handleKeyDown as any, true);
+          t.removeEventListener("vgp_onbuttondown", handleVgpButtonDown as any, true);
           t.removeEventListener("click", handleActivity);
           t.removeEventListener("touchstart", handleActivity);
         } catch {}
@@ -556,15 +536,28 @@ export function usePlayerGamepad(props: UsePlayerGamepadParams) {
     };
   }, [
     applyZoomStep,
+    changePlaybackRate,
     changeVolume,
     commitPendingSeek,
     endScreenActionRef,
+    focusControl,
+    handleMenuDirection,
+    onPlayNext,
+    onPlayPrevious,
     resetControlsTimer,
+    resetPlaybackRate,
+    resetZoom,
+    restoreControlsFocus,
+    revertRecentFocusShift,
+    getLastFocusShiftAt,
     seekRelative,
+    seekTo,
     toggleAudioMenu,
+    toggleControls,
+    toggleFullscreen,
+    toggleMute,
     togglePlay,
     toggleSubtitleMenu,
-    resetZoom,
     startZoomLoop,
     stopZoomLoop,
   ]);

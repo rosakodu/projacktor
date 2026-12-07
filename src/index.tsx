@@ -20,21 +20,25 @@ const T: Record<string, Record<string, string>> = {
     title:            "Projacktor",
     openCatalog:      "Open Catalog",
     support:          "Support",
+    deckyRussia:      "Decky Loader Russia",
   },
   en: {
     title:            "Projacktor",
     openCatalog:      "Open Catalog",
     support:          "Support",
+    deckyRussia:      "Decky Loader Russia",
   },
   russian: {
     title:            "Projacktor",
     openCatalog:      "Открыть каталог",
     support:          "Поддержка",
+    deckyRussia:      "Decky Loader Россия",
   },
   ru: {
     title:            "Projacktor",
     openCatalog:      "Открыть каталог",
     support:          "Поддержка",
+    deckyRussia:      "Decky Loader Россия",
   },
 };
 
@@ -81,11 +85,11 @@ const Content: FC = () => {
     }, 50);
   };
 
-  const openSupport = () => {
+  const openExternalSite = (url: string) => {
     try {
       Navigation.CloseSideMenus();
     } catch {}
-    Navigation.NavigateToExternalWeb("https://vk.ru/valvesteamdeck");
+    Navigation.NavigateToExternalWeb(url);
   };
 
   return (
@@ -96,8 +100,13 @@ const Content: FC = () => {
       </ButtonItem>
 
       {/* Поддержка */}
-      <ButtonItem layout="below" onClick={openSupport}>
+      <ButtonItem layout="below" onClick={() => openExternalSite("https://vk.ru/valvesteamdeck")}>
         {t.support}
+      </ButtonItem>
+
+      {/* Decky Loader Россия */}
+      <ButtonItem layout="below" onClick={() => openExternalSite("https://deckyloader.ru/")}>
+        {t.deckyRussia}
       </ButtonItem>
     </div>
   );

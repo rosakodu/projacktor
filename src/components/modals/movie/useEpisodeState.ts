@@ -1,11 +1,12 @@
-import { useState, useRef, useCallback } from "react";
-import { MediaItem, TorrentItem, EpisodeItem, PlayerMediaInfo, rpcGetEpisodes, rpcGetTorrentEpisodes, rpcDownloadEpisode, sortEpisodes } from "../../../api";
+import { useState, useRef, useCallback, useEffect } from "react";
+import { MediaItem, TorrentItem, EpisodeItem, PlayerMediaInfo, rpcGetEpisodes, rpcGetTorrentEpisodes, rpcDownloadEpisode, sortEpisodes, isTvRelease } from "../../../api";
 
 import type { MovieModalProps } from "./types";
 import { buildEpisodePlaylist, preparePlaylistEpisode } from "../../../services/episodePlaylist";
 
 interface UseEpisodeStateProps {
   movie: MediaItem;
+  selectedTorrent?: TorrentItem;
   title: string;
   currentMediaInfo: PlayerMediaInfo;
   getOrCreateMediaId: (torrent: TorrentItem, inLibrary: boolean) => Promise<number>;
@@ -15,16 +16,32 @@ interface UseEpisodeStateProps {
 }
 
 export function useEpisodeState({
-  movie, title, currentMediaInfo, getOrCreateMediaId, closeModal, onWatchOnline, onStartMagicBlack,
+  movie, selectedTorrent, title, currentMediaInfo, getOrCreateMediaId, closeModal, onWatchOnline, onStartMagicBlack,
 }: UseEpisodeStateProps) {
-  const [expandedTorrentId, setExpandedTorrentId] = useState<string | null>(null);
-  const expandedTorrentIdRef = useRef<string | null>(null);
+  const autoExpandTorrent = selectedTorrent && (movie.media_type === "tv" || isTvRelease(selectedTorrent.title))
+    ? selectedTorrent
+    : undefined;
+  const autoExpandTorrentId = autoExpandTorrent ? (autoExpandTorrent.id || autoExpandTorrent.magnet) : "";
+
+  const [expandedTorrentId, setExpandedTorrentId] = useState<string | null>(() => autoExpandTorrentId || null);
+  const expandedTorrentIdRef = useRef<string | null>(expandedTorrentId);
   expandedTorrentIdRef.current = expandedTorrentId;
   const [episodesMap, setEpisodesMap] = useState<Record<string, EpisodeItem[]>>({});
-  const [loadingEpisodesMap, setLoadingEpisodesMap] = useState<Record<string, boolean>>({});
+  const [loadingEpisodesMap, setLoadingEpisodesMap] = useState<Record<string, boolean>>(() => (
+    autoExpandTorrentId ? { [autoExpandTorrentId]: true } : {}
+  ));
   const [streamingEpIdx, setStreamingEpIdx] = useState<number | null>(null);
   const [downloadingEpIdx, setDownloadingEpIdx] = useState<number | null>(null);
   const lastEpisodesToggleTimeRef = useRef<number>(0);
+  const mountedRef = useRef<boolean>(true);
+  const autoExpandedKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const fetchEpisodesForTorrent = useCallback(
     async (torrent: TorrentItem) => {
@@ -32,14 +49,15 @@ export function useEpisodeState({
       setLoadingEpisodesMap((prev) => ({ ...prev, [tId]: true }));
       try {
         const eps = await rpcGetTorrentEpisodes(torrent.magnet, torrent.title || title, movie.poster_path || "");
+        if (!mountedRef.current) return;
         if (Array.isArray(eps) && eps.length > 0) {
           setEpisodesMap((prev) => ({ ...prev, [tId]: sortEpisodes(eps) }));
         } else if ((torrent.seeds || 0) > 0) {
           setTimeout(async () => {
-            if (expandedTorrentIdRef.current === tId) {
+            if (mountedRef.current && expandedTorrentIdRef.current === tId) {
               try {
                 const retryEps = await rpcGetTorrentEpisodes(torrent.magnet, torrent.title || title, movie.poster_path || "");
-                if (Array.isArray(retryEps) && retryEps.length > 0) {
+                if (mountedRef.current && Array.isArray(retryEps) && retryEps.length > 0) {
                   setEpisodesMap((prev) => ({ ...prev, [tId]: sortEpisodes(retryEps) }));
                 }
               } catch {}
@@ -49,11 +67,21 @@ export function useEpisodeState({
       } catch (err: any) {
         console.error("Ошибка получения серий:", err);
       } finally {
-        setLoadingEpisodesMap((prev) => ({ ...prev, [tId]: false }));
+        if (mountedRef.current) {
+          setLoadingEpisodesMap((prev) => ({ ...prev, [tId]: false }));
+        }
       }
     },
     [title, movie.poster_path]
   );
+
+  useEffect(() => {
+    if (!autoExpandTorrent || !autoExpandTorrentId) return;
+    if (autoExpandedKeyRef.current === autoExpandTorrentId) return;
+    autoExpandedKeyRef.current = autoExpandTorrentId;
+    setExpandedTorrentId(autoExpandTorrentId);
+    fetchEpisodesForTorrent(autoExpandTorrent);
+  }, [autoExpandTorrent, autoExpandTorrentId, fetchEpisodesForTorrent]);
 
   const handleToggleEpisodes = async (torrent: TorrentItem) => {
     lastEpisodesToggleTimeRef.current = Date.now();
@@ -130,7 +158,7 @@ export function useEpisodeState({
   };
 
   return {
-    expandedTorrentId, episodesMap, loadingEpisodesMap,
+    autoExpandTorrentId, expandedTorrentId, episodesMap, loadingEpisodesMap,
     streamingEpIdx, downloadingEpIdx, fetchEpisodesForTorrent,
     handleToggleEpisodes, handleWatchEpisodeOnline, handleDownloadEpisode,
     handleDownloadEpisodeWithMagicBlack,

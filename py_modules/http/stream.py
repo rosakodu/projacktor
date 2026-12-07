@@ -1,9 +1,13 @@
 """Stream handlers for /api/stream, /api/stream/stop, /api/stream/probe, /api/stream/torrent_status."""
 
 import os
+import subprocess
 import time
 import urllib.parse
 import threading
+
+from ..core.env import get_bin_path
+from ..core.process import _clean_env
 
 from ..db.settings_repo import load_settings
 from ..stream import unwrap_stream_source, is_header_ready, probe_media_file
@@ -100,3 +104,56 @@ def handle_stream_torrent_status(handler, path="", query=None):
             handler.send_json({"success": True, "status": st})
             return
     handler.send_json({"success": False, "status": None})
+
+
+def handle_stream_frame(handler, path="", query=None):
+    """Extracts a single JPEG preview frame for a local completed media file."""
+    query = query or {}
+    filepath = query.get('file', [''])[0]
+    source = unwrap_stream_source(filepath or query.get('url', [''])[0])
+    if not source or source.startswith(("http://", "https://")):
+        handler.send_response(404)
+        handler.send_cors_headers()
+        handler.end_headers()
+        return
+
+    source = check_stream_security(handler, source, False, filepath or source)
+    if not source or os.path.exists(source + ".aria2"):
+        if source:
+            handler.send_response(404)
+            handler.send_cors_headers()
+            handler.end_headers()
+        return
+
+    try:
+        t_sec = max(0.0, float(query.get('time', ['0'])[0] or 0.0))
+    except Exception:
+        t_sec = 0.0
+
+    cmd = [
+        get_bin_path("ffmpeg"), "-hide_banner", "-loglevel", "error",
+        "-noaccurate_seek", "-ss", str(t_sec), "-i", source,
+        "-frames:v", "1", "-vf", "scale=640:-2",
+        "-f", "image2", "-c:v", "mjpeg", "-q:v", "6", "pipe:1",
+    ]
+    try:
+        data = subprocess.check_output(cmd, env=_clean_env(), timeout=2.5)
+    except Exception:
+        data = b""
+
+    if not data:
+        handler.send_response(404)
+        handler.send_cors_headers()
+        handler.end_headers()
+        return
+
+    handler.send_response(200)
+    handler.send_cors_headers()
+    handler.send_header("Content-Type", "image/jpeg")
+    handler.send_header("Content-Length", str(len(data)))
+    handler.send_header("Cache-Control", "no-cache")
+    handler.end_headers()
+    try:
+        handler.wfile.write(data)
+    except Exception:
+        pass

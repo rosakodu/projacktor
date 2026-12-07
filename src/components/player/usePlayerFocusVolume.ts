@@ -13,20 +13,79 @@ export function usePlayerFocusVolume({
 }: FocusVolumeProps) {
   const [volume, setVolume] = useState<number>(1);
   const [volumeHudVisible, setVolumeHudVisible] = useState<boolean>(false);
+  const [playbackRate, setPlaybackRate] = useState<number>(1);
+  const [speedHudVisible, setSpeedHudVisible] = useState<boolean>(false);
   const volumeHudTimerRef = useRef<number | null>(null);
+  const speedHudTimerRef = useRef<number | null>(null);
+  const lastNonZeroVolumeRef = useRef<number>(1);
   const lastFocusedBtnRef = useRef<HTMLElement | null>(null);
+  const focusHistoryRef = useRef<{ prev: HTMLElement | null; cur: HTMLElement | null; at: number }>({
+    prev: null, cur: null, at: 0,
+  });
+
+  const showVolumeHud = useCallback(() => {
+    setVolumeHudVisible(true);
+    if (volumeHudTimerRef.current !== null) window.clearTimeout(volumeHudTimerRef.current);
+    volumeHudTimerRef.current = window.setTimeout(() => setVolumeHudVisible(false), 1200);
+  }, []);
+
+  const showSpeedHud = useCallback(() => {
+    setSpeedHudVisible(true);
+    if (speedHudTimerRef.current !== null) window.clearTimeout(speedHudTimerRef.current);
+    speedHudTimerRef.current = window.setTimeout(() => setSpeedHudVisible(false), 1200);
+  }, []);
 
   const changeVolume = useCallback((delta: number) => {
     setVolume((prev) => {
       const next = Math.max(0, Math.min(1, Math.round((prev + delta) * 20) / 20));
+      if (next > 0) lastNonZeroVolumeRef.current = next;
       if (videoRef.current) videoRef.current.volume = next;
       triggerHaptic(next === 0 || next === 1 ? "medium" : "light", "both");
       return next;
     });
-    setVolumeHudVisible(true);
-    if (volumeHudTimerRef.current !== null) window.clearTimeout(volumeHudTimerRef.current);
-    volumeHudTimerRef.current = window.setTimeout(() => setVolumeHudVisible(false), 1200);
-  }, [videoRef]);
+    showVolumeHud();
+  }, [videoRef, showVolumeHud]);
+
+  const toggleMute = useCallback(() => {
+    setVolume((prev) => {
+      const next = prev > 0 ? 0 : (lastNonZeroVolumeRef.current > 0 ? lastNonZeroVolumeRef.current : 1);
+      if (prev > 0) lastNonZeroVolumeRef.current = prev;
+      if (videoRef.current) videoRef.current.volume = next;
+      triggerHaptic("click", "both");
+      return next;
+    });
+    showVolumeHud();
+  }, [videoRef, showVolumeHud]);
+
+  const changePlaybackRate = useCallback((delta: number) => {
+    setPlaybackRate((prev) => {
+      const next = Math.max(0.5, Math.min(2.0, Math.round((prev + delta) * 100) / 100));
+      if (videoRef.current) videoRef.current.playbackRate = next;
+      return next;
+    });
+    showSpeedHud();
+  }, [videoRef, showSpeedHud]);
+
+  const resetPlaybackRate = useCallback(() => {
+    setPlaybackRate(1);
+    if (videoRef.current) videoRef.current.playbackRate = 1;
+    showSpeedHud();
+  }, [videoRef, showSpeedHud]);
+
+  useEffect(() => {
+    return () => {
+      if (volumeHudTimerRef.current !== null) window.clearTimeout(volumeHudTimerRef.current);
+      if (speedHudTimerRef.current !== null) window.clearTimeout(speedHudTimerRef.current);
+    };
+  }, []);
+
+  const recordFocusTarget = useCallback((el: HTMLElement) => {
+    const hist = focusHistoryRef.current;
+    if (hist.cur !== el) {
+      focusHistoryRef.current = { prev: hist.cur, cur: el, at: Date.now() };
+    }
+    lastFocusedBtnRef.current = el;
+  }, []);
 
   const focusControl = useCallback((el: HTMLElement) => {
     try {
@@ -37,9 +96,18 @@ export function usePlayerFocusVolume({
       el.focus();
       el.classList.add("gpfocus", "gpfocuswithin");
       try { (el as any).TakeFocus?.(0); } catch {}
-      lastFocusedBtnRef.current = el;
+      recordFocusTarget(el);
     } catch {}
-  }, []);
+  }, [recordFocusTarget]);
+
+  const getLastFocusShiftAt = useCallback(() => focusHistoryRef.current.at, []);
+
+  const revertRecentFocusShift = useCallback((windowMs = 45) => {
+    const { prev, at } = focusHistoryRef.current;
+    if (prev && prev.isConnected && Date.now() - at <= windowMs) {
+      focusControl(prev);
+    }
+  }, [focusControl]);
 
   const restoreControlsFocus = useCallback(() => {
     const targetEl = (lastFocusedBtnRef.current && containerRef.current?.contains(lastFocusedBtnRef.current) && lastFocusedBtnRef.current.isConnected)
@@ -61,7 +129,8 @@ export function usePlayerFocusVolume({
   }, [focusControl, playBtnRef]);
 
   return {
-    volume, volumeHudVisible, lastFocusedBtnRef,
-    changeVolume, focusControl, restoreControlsFocus,
+    volume, volumeHudVisible, playbackRate, speedHudVisible, lastFocusedBtnRef,
+    changeVolume, toggleMute, changePlaybackRate, resetPlaybackRate,
+    focusControl, recordFocusTarget, getLastFocusShiftAt, revertRecentFocusShift, restoreControlsFocus,
   };
 }

@@ -39,8 +39,8 @@ export interface PlayerControlsProps {
   onToggleAudioMenu: () => void;
   onSelectAudio: (trackIndex: number) => void;
   onHoverAudioItem: (idx: number) => void;
-  onChangeVolume?: (delta: number) => void;
   hasNextEpisode?: boolean;
+  hasError?: boolean;
   onPlayNextEpisode?: () => void;
   onPlayPreviousEpisode?: () => void;
   onBtnFocus?: (el: HTMLElement) => void;
@@ -54,11 +54,11 @@ export const PlayerControls: FC<PlayerControlsProps> = ({
   onToggleSubtitleMenu, onSelectSubtitle, onHoverSubItem,
   showAudioMenu, audioTracks, selectedAudio, activeAudioMenuIdx,
   onToggleAudioMenu, onSelectAudio, onHoverAudioItem,
-  onChangeVolume, hasNextEpisode, onPlayNextEpisode, onPlayPreviousEpisode, onBtnFocus,
+  hasNextEpisode, hasError, onPlayNextEpisode, onPlayPreviousEpisode, onBtnFocus,
 }) => {
   const { t } = useI18n();
   const isAnyMenuOpen = showAudioMenu || showSubtitleMenu;
-  const isFocusDisabled = !showControls || isAnyMenuOpen;
+  const isFocusDisabled = !showControls || isAnyMenuOpen || !!hasError;
   const barContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -116,12 +116,13 @@ export const PlayerControls: FC<PlayerControlsProps> = ({
         <Focusable
           flow-children="row"
           className="projacktor-player-controls-bar"
-          noFocusRing={isFocusDisabled}
+          noFocusRing
           onGamepadDirection={(evt: any) => {
             if (isAnyMenuOpen) { evt?.preventDefault?.(); evt?.stopPropagation?.(); return false; }
             const btn = evt?.detail?.button;
-            if (btn === 9 || btn === 4 || btn === 20) { evt?.preventDefault?.(); evt?.stopPropagation?.(); onChangeVolume?.(0.05); return false; }
-            if (btn === 10 || btn === 6 || btn === 21) { evt?.preventDefault?.(); evt?.stopPropagation?.(); onChangeVolume?.(-0.05); return false; }
+            if (btn === 9 || btn === 4 || btn === 20 || btn === 10 || btn === 6 || btn === 21) {
+              evt?.preventDefault?.(); evt?.stopPropagation?.(); return false;
+            }
             return undefined;
           }}
           style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", position: "relative", zIndex: 2 }}

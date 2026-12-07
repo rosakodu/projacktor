@@ -41,9 +41,12 @@ export const PLAYER_STYLES = `
   transform: none !important;
 }
 
-.projacktor-player-fullscreen.controls-hidden [class*="focus-ring"],
-.projacktor-player-fullscreen.controls-hidden [class*="_1wPplsegQqCoe06wXPhzKT"],
-.projacktor-player-fullscreen.controls-hidden [class*="_3FIjYetykQsFYR08l1v7Ls"] {
+.projacktor-player-fullscreen [class*="focus-ring"],
+.projacktor-player-fullscreen [class*="_1wPplsegQqCoe06wXPhzKT"],
+.projacktor-player-fullscreen [class*="_3FIjYetykQsFYR08l1v7Ls"],
+body:has(.projacktor-player-fullscreen) [class*="focus-ring"],
+body:has(.projacktor-player-fullscreen) [class*="_1wPplsegQqCoe06wXPhzKT"],
+body:has(.projacktor-player-fullscreen) [class*="_3FIjYetykQsFYR08l1v7Ls"] {
   display: none !important;
   opacity: 0 !important;
   visibility: hidden !important;
@@ -261,5 +264,22 @@ video::cue,
   height: 100% !important;
   border-radius: 0 !important;
   transition: width 0.08s ease !important;
+}
+
+/* ───── Speed HUD Overlay ───── */
+.projacktor-speed-hud {
+  position: fixed !important;
+  top: 64px !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  background: rgba(0, 0, 0, 0.82) !important;
+  padding: 8px 14px !important;
+  border-radius: 0 !important;
+  z-index: 100 !important;
+  pointer-events: none !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6) !important;
 }
 `;

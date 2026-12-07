@@ -16,12 +16,43 @@ interface UsePlayerSeekProps {
   resetControlsTimer: () => void;
   hasStartedPlaybackRef: MutableRefObject<boolean>;
   retryCountRef: MutableRefObject<number>;
+  onHoldFrame?: (targetTime?: number) => void;
+}
+
+function canSeekInBuffer(
+  video: HTMLVideoElement | null,
+  baseTime: number,
+  targetTime: number,
+  isDirectStream: boolean,
+): boolean {
+  if (!video || video.readyState < 2 || !video.buffered || video.buffered.length === 0) return false;
+  if (!video.seekable || video.seekable.length === 0) return false;
+  const localTarget = isDirectStream ? targetTime : (targetTime - baseTime);
+  if (localTarget < 0) return false;
+
+  let inBuffered = false;
+  for (let i = 0; i < video.buffered.length; i++) {
+    const start = video.buffered.start(i);
+    const end = video.buffered.end(i);
+    if (localTarget >= start && localTarget <= Math.max(start, end - 0.15)) {
+      inBuffered = true;
+      break;
+    }
+  }
+  if (!inBuffered) return false;
+
+  for (let i = 0; i < video.seekable.length; i++) {
+    if (localTarget >= video.seekable.start(i) && localTarget <= video.seekable.end(i)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function usePlayerSeek({
   isDirectStream, videoRef, duration, baseTime, videoTime, selectedAudio,
   getStreamUrl, setBaseTime, setVideoTime, setBufferedPercent, setStreamUrl,
-  setErrorMsg, resetControlsTimer, hasStartedPlaybackRef, retryCountRef,
+  setErrorMsg, resetControlsTimer, hasStartedPlaybackRef, retryCountRef, onHoldFrame,
 }: UsePlayerSeekProps) {
   const seekCommitTimerRef = useRef<number | null>(null);
   const targetSeekTimeRef = useRef<number | null>(null);
@@ -35,9 +66,15 @@ export function usePlayerSeek({
       const target = targetSeekTimeRef.current;
       targetSeekTimeRef.current = null;
       if (isDirectStream && videoRef.current) {
+        onHoldFrame?.(target);
         videoRef.current.currentTime = target;
         setVideoTime(target);
+      } else if (canSeekInBuffer(videoRef.current, baseTime, target, false) && videoRef.current) {
+        const localTarget = Math.max(0, target - baseTime);
+        videoRef.current.currentTime = localTarget;
+        setVideoTime(localTarget);
       } else {
+        onHoldFrame?.(target);
         try { videoRef.current?.pause(); } catch {}
         hasStartedPlaybackRef.current = false;
         retryCountRef.current = 0;
@@ -47,7 +84,7 @@ export function usePlayerSeek({
         setStreamUrl(getStreamUrl(target, selectedAudio, true));
       }
     }
-  }, [getStreamUrl, isDirectStream, selectedAudio, setBaseTime, setBufferedPercent, setStreamUrl, setVideoTime, videoRef, hasStartedPlaybackRef, retryCountRef]);
+  }, [baseTime, getStreamUrl, isDirectStream, onHoldFrame, selectedAudio, setBaseTime, setBufferedPercent, setStreamUrl, setVideoTime, videoRef, hasStartedPlaybackRef, retryCountRef]);
 
   const seekRelative = useCallback((delta: number) => {
     const currentBase = targetSeekTimeRef.current !== null
@@ -60,8 +97,18 @@ export function usePlayerSeek({
     targetSeekTimeRef.current = newTime;
 
     if (isDirectStream && videoRef.current) {
+      onHoldFrame?.(newTime);
       videoRef.current.currentTime = newTime;
       setVideoTime(newTime);
+      targetSeekTimeRef.current = null;
+    } else if (canSeekInBuffer(videoRef.current, baseTime, newTime, false) && videoRef.current) {
+      if (seekCommitTimerRef.current !== null) {
+        window.clearTimeout(seekCommitTimerRef.current);
+        seekCommitTimerRef.current = null;
+      }
+      const localTarget = Math.max(0, newTime - baseTime);
+      videoRef.current.currentTime = localTarget;
+      setVideoTime(localTarget);
       targetSeekTimeRef.current = null;
     } else {
       setVideoTime(Math.max(0, newTime - baseTime));
@@ -79,9 +126,15 @@ export function usePlayerSeek({
     setErrorMsg(null);
     const newTime = Math.max(0, Math.min(duration || 999999, targetSec));
     if (isDirectStream && videoRef.current) {
+      onHoldFrame?.(newTime);
       videoRef.current.currentTime = newTime;
       setVideoTime(newTime);
+    } else if (canSeekInBuffer(videoRef.current, baseTime, newTime, false) && videoRef.current) {
+      const localTarget = Math.max(0, newTime - baseTime);
+      videoRef.current.currentTime = localTarget;
+      setVideoTime(localTarget);
     } else {
+      onHoldFrame?.(newTime);
       try { videoRef.current?.pause(); } catch {}
       hasStartedPlaybackRef.current = false;
       retryCountRef.current = 0;
@@ -91,7 +144,7 @@ export function usePlayerSeek({
       setStreamUrl(getStreamUrl(newTime, selectedAudio, true));
     }
     resetControlsTimer();
-  }, [duration, getStreamUrl, isDirectStream, resetControlsTimer, selectedAudio, setBaseTime, setBufferedPercent, setErrorMsg, setStreamUrl, setVideoTime, videoRef, hasStartedPlaybackRef, retryCountRef]);
+  }, [baseTime, duration, getStreamUrl, isDirectStream, onHoldFrame, resetControlsTimer, selectedAudio, setBaseTime, setBufferedPercent, setErrorMsg, setStreamUrl, setVideoTime, videoRef, hasStartedPlaybackRef, retryCountRef]);
 
   const handleProgressBarTouch = useCallback((e: React.TouchEvent<HTMLDivElement> | React.MouseEvent<HTMLDivElement>) => {
     const effectiveDur = duration > 0 ? duration : (videoRef.current?.duration && isFinite(videoRef.current.duration) && videoRef.current.duration > 0 ? videoRef.current.duration : 0);

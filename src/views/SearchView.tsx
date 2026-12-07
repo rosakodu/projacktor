@@ -842,11 +842,12 @@ export const SearchView: FC<SearchViewProps> = memo(({ onSelectMovie, onNavigate
       )}
 
       {searchStatus === "error" && (
-        <div>
-          <p role="status">{t("searchLoadError")}</p>
+        <div className="projacktor-search-status projacktor-search-status--error">
+          <p role="status" className="projacktor-search-status-text">{t("searchLoadError")}</p>
           <Focusable
             role="button"
             tabIndex={0}
+            noFocusRing
             className="ds-btn projacktor-search-retry"
             onClick={() => { focusSearchInput(); retry(); }}
             onActivate={() => { focusSearchInput(); retry(); }}
@@ -867,7 +868,9 @@ export const SearchView: FC<SearchViewProps> = memo(({ onSelectMovie, onNavigate
         </div>
       )}
       {searchStatus === "success" && searchResults.length === 0 && (
-        <p role="status">{t("searchNoResults")}</p>
+        <div className="projacktor-search-status">
+          <p role="status" className="projacktor-search-status-text">{t("searchNoResults")}</p>
+        </div>
       )}
 
       {/* Секция недавних поисковых запросов (минималистичные чипсы) */}

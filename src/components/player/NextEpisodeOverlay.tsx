@@ -48,7 +48,7 @@ export function NextEpisodeOverlay({ episode, loading, failed, onPlay, onClose, 
           )}
           <div style={{ display: "flex", gap: 12, marginTop: 20, flexWrap: "wrap" }}>
             <Focusable
-              ref={playRef} tabIndex={0} className="ds-btn ds-btn--primary"
+              ref={playRef} tabIndex={0} noFocusRing className="ds-btn ds-btn--primary"
               onActivate={onPlay} onClick={onPlay} aria-disabled={loading}
               style={{ padding: "10px 16px", gap: 8, opacity: loading ? 0.65 : 1 }}
             >
@@ -56,7 +56,7 @@ export function NextEpisodeOverlay({ episode, loading, failed, onPlay, onClose, 
             </Focusable>
             {onClose && (
               <Focusable
-                tabIndex={0} data-next-episode-close className="ds-btn" onActivate={onClose} onClick={onClose}
+                tabIndex={0} noFocusRing data-next-episode-close className="ds-btn" onActivate={onClose} onClick={onClose}
                 style={{ padding: "10px 16px" }}
               >
                 {t("close")}

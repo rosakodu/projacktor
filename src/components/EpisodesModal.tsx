@@ -607,10 +607,10 @@ export const EpisodesModal: FC<EpisodesModalProps> = ({
                   if (epMatch && fMatch && epMatch[0].toLowerCase() === fMatch[0].toLowerCase()) return true;
                   return false;
                 });
-                const hasLocalFile = !!matchedLocalFile;
+                const hasLocalFile = !!matchedLocalFile && matchedLocalFile.file_size > 10 * 1024 * 1024;
 
                 const isEpCompleted =
-                  ep.downloaded === true || hasLocalFile;
+                  ep.downloaded === true || (ep.downloaded === undefined && hasLocalFile);
                 const isEpSelected = ep.selected === true || userSelectedEpIndices.has(ep.index);
                 const isEpPartial = !isEpCompleted && ep.completed > 0;
                 const isEpCancelling = cancellingEpIdx === ep.index;

@@ -12,6 +12,7 @@ export interface TorrentListProps {
   closeModal?: () => void;
   navigateUpToWatchlist: () => void;
   isTv: boolean;
+  compactSelectedTv?: boolean;
   focusedTorrentId: string | null;
   expandedTorrentId: string | null;
   streamingTorrentId: string | null;
@@ -38,7 +39,7 @@ export interface TorrentListProps {
 }
 
 export const TorrentList: FC<TorrentListProps> = memo(({
-  torrentsRef, loading, sortedTorrents, closeModal, navigateUpToWatchlist, isTv,
+  torrentsRef, loading, sortedTorrents, closeModal, navigateUpToWatchlist, isTv, compactSelectedTv = false,
   focusedTorrentId, expandedTorrentId, streamingTorrentId, downloadingTorrentId,
   episodesMap, loadingEpisodesMap, streamingEpIdx, downloadingEpIdx,
   onFocusCard, onToggleEpisodes, onWatchOnlineMovie, onDownloadTorrent,
@@ -49,7 +50,7 @@ export const TorrentList: FC<TorrentListProps> = memo(({
   const { t } = useI18n();
 
   return (
-    <div ref={torrentsRef} onFocusCapture={handleTorrentFocus as any} style={{ flex: 1, overflowY: "auto", overflowX: "hidden", minHeight: 0, padding: "2px 6px" }}>
+    <div ref={torrentsRef} onFocusCapture={handleTorrentFocus as any} style={{ flex: 1, overflowY: "auto", overflowX: "hidden", minHeight: 0, padding: compactSelectedTv ? "0 2px" : "2px 6px" }}>
       {loading ? (
         <Focusable
           noFocusRing
@@ -92,7 +93,11 @@ export const TorrentList: FC<TorrentListProps> = memo(({
           )}
         </div>
       ) : (
-        <Focusable flow-children="column" noFocusRing className="projacktor-torrents-list">
+        <Focusable
+          flow-children="column"
+          noFocusRing
+          className={`projacktor-torrents-list ${sortedTorrents.length === 1 ? "projacktor-torrents-list--single" : ""} ${compactSelectedTv ? "projacktor-torrents-list--compact" : ""}`}
+        >
           {sortedTorrents.map((tor, idx) => {
             const tId = tor.id || tor.magnet;
             return (
@@ -102,6 +107,7 @@ export const TorrentList: FC<TorrentListProps> = memo(({
                 idx={idx}
                 isFocused={focusedTorrentId === tId}
                 isTorTv={isTv || isTvRelease(tor.title)}
+                hideEpisodeToggle={compactSelectedTv}
                 isExpanded={expandedTorrentId === tId}
                 isCurrentStream={streamingTorrentId === tId}
                 isCurrentDl={downloadingTorrentId === tId}

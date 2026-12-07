@@ -8,6 +8,15 @@
   <b><a href="https://deckyloader.ru/">Плагин сделан при поддержке Decky Loader Россия</a></b>
 </p>
 
+<p align="center">
+  <a href="https://steamcommunity.com/id/rosakodu">
+    <img src="https://img.shields.io/badge/Steam-Подарок-171a21?style=flat&logo=steam&logoColor=white" alt="Отправить подарок в Steam" height="20">
+  </a>
+  <a href="https://boosty.to/rosakodu">
+    <img src="https://img.shields.io/badge/Boosty-Поддержать-F15F2C?style=flat&logo=boosty&logoColor=white" alt="Boosty" height="20">
+  </a>
+</p>
+
 ![Preview](assets/preview.png)
 
 ### 🇷🇺 Русский
