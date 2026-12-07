@@ -33,17 +33,6 @@ A Decky Loader plugin for Steam Deck for browsing movies, TV shows, cartoons, an
 
 ## 📥 Installation
 
-### 1. Install Decky Loader
-The plugin requires **Decky Loader**. You can install **[Decky Loader Россия](https://deckyloader.ru/)**:
-```bash
-curl -sL https://deckyloader.ru/install.sh | sh
-```
-*Or the official Decky Loader:*
-```bash
-curl -L https://github.com/SteamDeckHomebrew/decky-installer/releases/latest/download/install_release.sh | sh
-```
-
-### 2. Install Projacktor
 1. Download the latest `Projacktor.zip` from [Releases](https://github.com/rosakodu/projacktor/releases).
 2. Copy the archive to your Steam Deck.
 3. Enable **Developer Mode** in Steam Settings, then in Decky Loader **Developer** settings choose **"Install plugin from file"** (`Projacktor.zip`).

@@ -33,17 +33,6 @@
 
 ## 📥 安装方法
 
-### 1. 安装 Decky Loader
-插件需要 **Decky Loader**。可安装 **[Decky Loader Россия](https://deckyloader.ru/)**：
-```bash
-curl -sL https://deckyloader.ru/install.sh | sh
-```
-*或安装官方 Decky Loader：*
-```bash
-curl -L https://github.com/SteamDeckHomebrew/decky-installer/releases/latest/download/install_release.sh | sh
-```
-
-### 2. 安装 Projacktor
 1. 从 [Releases](https://github.com/rosakodu/projacktor/releases) 下载最新版 `Projacktor.zip`。
 2. 将压缩包复制到 Steam Deck。
 3. 在 Steam 设置中开启 **开发者模式**，随后在 Decky Loader 设置 -> **开发者** 中选择 **“从文件安装插件”** (`Projacktor.zip`)。

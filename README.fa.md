@@ -33,17 +33,6 @@
 
 ## 📥 نصب
 
-### 1. نصب Decky Loader
-این افزونه به **Decky Loader** نیاز دارد. می‌توانید **[Decky Loader Россия](https://deckyloader.ru/)** را نصب کنید:
-```bash
-curl -sL https://deckyloader.ru/install.sh | sh
-```
-*یا نسخه رسمی Decky Loader:*
-```bash
-curl -L https://github.com/SteamDeckHomebrew/decky-installer/releases/latest/download/install_release.sh | sh
-```
-
-### 2. نصب Projacktor
 1. آخرین فایل `Projacktor.zip` را از بخش [Releases](https://github.com/rosakodu/projacktor/releases) دانلود کنید.
 2. فایل را روی Steam Deck کپی کنید.
 3. **Developer Mode** را در تنظیمات Steam فعال کرده و در تنظیمات Decky Loader -> **Developer** گزینه **"Install plugin from file"** (`Projacktor.zip`) را بزنید.

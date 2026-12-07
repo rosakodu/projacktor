@@ -33,17 +33,6 @@ Steam Deck için film, dizi, çizgi film ve anime tarama, Jackett/JacRed üzerin
 
 ## 📥 Kurulum
 
-### 1. Decky Loader Kurulumu
-Eklenti için **Decky Loader** gereklidir. **[Decky Loader Россия](https://deckyloader.ru/)** kurabilirsiniz:
-```bash
-curl -sL https://deckyloader.ru/install.sh | sh
-```
-*Veya resmi Decky Loader:*
-```bash
-curl -L https://github.com/SteamDeckHomebrew/decky-installer/releases/latest/download/install_release.sh | sh
-```
-
-### 2. Projacktor Kurulumu
 1. [Releases](https://github.com/rosakodu/projacktor/releases) sayfasından güncel `Projacktor.zip` dosyasını indirin.
 2. Arşivi Steam Deck cihazınıza kopyalayın.
 3. Steam Ayarlarından **Geliştirici Modu**'nu açın, ardından Decky Loader -> **Developer** kısmından **"Install plugin from file"** (`Projacktor.zip`) seçeneğini seçin.

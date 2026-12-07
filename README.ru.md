@@ -33,17 +33,6 @@
 
 ## 📥 Установка
 
-### 1. Установка Decky Loader
-Для работы плагина нужен **Decky Loader**. Вы можете установить **[Decky Loader Россия](https://deckyloader.ru/)**:
-```bash
-curl -sL https://deckyloader.ru/install.sh | sh
-```
-*Или официальный Decky Loader:*
-```bash
-curl -L https://github.com/SteamDeckHomebrew/decky-installer/releases/latest/download/install_release.sh | sh
-```
-
-### 2. Установка Projacktor
 1. Скачайте актуальный архив `Projacktor.zip` из раздела [Releases](https://github.com/rosakodu/projacktor/releases).
 2. Скопируйте архив на Steam Deck.
 3. Включите **Режим разработчика** в настройках Steam, затем в настройках Decky Loader -> **Разработчик** выберите **«Установить плагин из файла»** (`Projacktor.zip`).
