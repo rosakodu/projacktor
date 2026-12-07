@@ -131,8 +131,8 @@ export const PlayerControls: FC<PlayerControlsProps> = ({
               const buttons = bar ? Array.from(bar.querySelectorAll<HTMLElement>("[tabindex='0']")) : [];
               if (buttons.length > 1) {
                 const doc = bar?.ownerDocument || document;
-                const active = doc.activeElement as HTMLElement | null;
-                const idx = buttons.findIndex((b) => b === active || b.contains(active));
+                const sourceEl = (evt?.target as HTMLElement | null) || (doc.activeElement as HTMLElement | null);
+                const idx = buttons.findIndex((b) => b === sourceEl || b.contains(sourceEl));
                 const wrapTarget = isRight && idx === buttons.length - 1
                   ? buttons[0]
                   : isLeft && idx === 0
