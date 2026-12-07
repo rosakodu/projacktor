@@ -95,6 +95,7 @@ export function useVideoEvents({
 
     let lastSave = 0;
     const onTimeUpdate = () => {
+      if (video.seeking) return;
       const vTime = video.currentTime;
       setVideoTime(vTime);
       updateBuffered();

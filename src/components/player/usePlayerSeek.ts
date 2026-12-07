@@ -56,6 +56,7 @@ export function usePlayerSeek({
 }: UsePlayerSeekProps) {
   const seekCommitTimerRef = useRef<number | null>(null);
   const targetSeekTimeRef = useRef<number | null>(null);
+  const lastPreviewAtRef = useRef<number>(0);
 
   const commitPendingSeek = useCallback(() => {
     if (seekCommitTimerRef.current !== null) {
@@ -112,15 +113,20 @@ export function usePlayerSeek({
       targetSeekTimeRef.current = null;
     } else {
       setVideoTime(Math.max(0, newTime - baseTime));
+      const now = Date.now();
+      if (now - lastPreviewAtRef.current >= 120) {
+        lastPreviewAtRef.current = now;
+        onHoldFrame?.(newTime);
+      }
       if (seekCommitTimerRef.current !== null) {
         window.clearTimeout(seekCommitTimerRef.current);
       }
       seekCommitTimerRef.current = window.setTimeout(() => {
         commitPendingSeek();
-      }, 320);
+      }, 260);
     }
     resetControlsTimer();
-  }, [baseTime, commitPendingSeek, duration, isDirectStream, resetControlsTimer, setVideoTime, videoRef]);
+  }, [baseTime, commitPendingSeek, duration, isDirectStream, onHoldFrame, resetControlsTimer, setVideoTime, videoRef]);
 
   const seekTo = useCallback((targetSec: number) => {
     setErrorMsg(null);
@@ -156,7 +162,10 @@ export function usePlayerSeek({
     seekTo(targetPercent * effectiveDur);
   }, [duration, seekTo, videoRef]);
 
-  const currentPlayhead = isDirectStream ? videoTime : (baseTime + videoTime);
+  const displayTime = targetSeekTimeRef.current !== null
+    ? targetSeekTimeRef.current
+    : (isDirectStream ? videoTime : (baseTime + videoTime));
+  const currentPlayhead = displayTime;
   const effectiveDuration = duration > 0 ? duration : (videoRef.current?.duration && isFinite(videoRef.current.duration) && videoRef.current.duration > 0 ? videoRef.current.duration : 0);
   const progressPercent = effectiveDuration > 0 ? Math.min(100, Math.max(0, (currentPlayhead / effectiveDuration) * 100)) : 0;
 
