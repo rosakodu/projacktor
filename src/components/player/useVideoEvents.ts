@@ -129,8 +129,16 @@ export function useVideoEvents({
     };
 
     const onPlay = () => { setIsPlaying(true); updateBuffered(); if (!hasStartedPlaybackRef.current) scheduleFirstFrame(); else setIsBuffering(false); };
-    const onPlaying = () => { setIsPlaying(true); updateBuffered(); if (!hasStartedPlaybackRef.current) scheduleFirstFrame(); else { setIsBuffering(false); onFrameReady?.(); } };
-    const onSeeked = () => { updateBuffered(); if (video.readyState >= 2 && video.videoWidth > 0) onFrameReady?.(); };
+    const onPlaying = () => {
+      setIsPlaying(true); updateBuffered();
+      if (!hasStartedPlaybackRef.current) { scheduleFirstFrame(); return; }
+      setIsBuffering(false);
+      if (typeof (video as any).requestVideoFrameCallback === "function") {
+        try { (video as any).requestVideoFrameCallback(() => { onFrameReady?.(); }); return; } catch {}
+      }
+      onFrameReady?.();
+    };
+    const onSeeked = () => { updateBuffered(); if (!video.seeking && video.readyState >= 2 && video.videoWidth > 0) onFrameReady?.(); };
     const onPause = () => { setIsPlaying(false); updateBuffered(); saveProgress(isDirectStream ? video.currentTime : (baseTime + video.currentTime), durationRef.current); };
     const onWaiting = () => { if (hasStartedPlaybackRef.current) setIsBuffering(true); };
     const onCanPlay = () => { updateBuffered(); if (!hasStartedPlaybackRef.current) scheduleFirstFrame(); else setIsBuffering(false); };

@@ -6,6 +6,7 @@ import { getActiveDocument } from "../../runtime/activeDoc";
 import { useI18n } from "../../i18n";
 import { PlayerTimeline, formatTime } from "./PlayerTimeline";
 import { PlayerButtonBar } from "./PlayerButtonBar";
+import { isEvtLeft, isEvtRight } from "../modals/movie/gamepadHelpers";
 
 export interface PlayerControlsProps {
   showControls: boolean;
@@ -122,6 +123,31 @@ export const PlayerControls: FC<PlayerControlsProps> = ({
             const btn = evt?.detail?.button;
             if (btn === 9 || btn === 4 || btn === 20 || btn === 10 || btn === 6 || btn === 21) {
               evt?.preventDefault?.(); evt?.stopPropagation?.(); return false;
+            }
+            const isLeft = isEvtLeft(evt);
+            const isRight = isEvtRight(evt);
+            if (isLeft || isRight) {
+              const bar = evt?.currentTarget as HTMLElement | undefined;
+              const buttons = bar ? Array.from(bar.querySelectorAll<HTMLElement>("[tabindex='0']")) : [];
+              if (buttons.length > 1) {
+                const doc = bar?.ownerDocument || document;
+                const active = doc.activeElement as HTMLElement | null;
+                const idx = buttons.findIndex((b) => b === active || b.contains(active));
+                const wrapTarget = isRight && idx === buttons.length - 1
+                  ? buttons[0]
+                  : isLeft && idx === 0
+                  ? buttons[buttons.length - 1]
+                  : null;
+                if (wrapTarget) {
+                  evt?.preventDefault?.(); evt?.stopPropagation?.();
+                  doc.querySelectorAll(".projacktor-player-fullscreen .gpfocus").forEach((el) => el.classList.remove("gpfocus"));
+                  wrapTarget.focus();
+                  try { (wrapTarget as any).TakeFocus?.(0); } catch {}
+                  wrapTarget.classList.add("gpfocus");
+                  onBtnFocus?.(wrapTarget);
+                  return false;
+                }
+              }
             }
             return undefined;
           }}

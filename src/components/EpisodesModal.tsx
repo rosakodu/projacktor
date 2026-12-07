@@ -215,17 +215,6 @@ export const EpisodesModal: FC<EpisodesModalProps> = ({
     [focusEl]
   );
 
-  const navigateToCancel = useCallback(() => {
-    const cancelBtn = (listRef.current?.closest(".projacktor-modal-root, form, div") || document)?.querySelector<HTMLElement>(
-      ".ds-btn--compact[tabindex='0']"
-    );
-    if (cancelBtn) {
-      focusEl(cancelBtn);
-      return true;
-    }
-    return false;
-  }, [focusEl]);
-
   const closeModalRef = useRef(closeModal);
   closeModalRef.current = closeModal;
 
@@ -274,8 +263,6 @@ export const EpisodesModal: FC<EpisodesModalProps> = ({
             e.stopPropagation();
             if (epIndex < rows.length - 1) {
               navigateToEpisode(epIndex + 1);
-            } else {
-              navigateToCancel();
             }
           } else if (e.key === "ArrowUp") {
             e.preventDefault();
@@ -295,7 +282,7 @@ export const EpisodesModal: FC<EpisodesModalProps> = ({
       un();
       targetDoc.removeEventListener("keydown", handleKeyDown, true);
     };
-  }, [navigateToEpisode, navigateToCancel]);
+  }, [navigateToEpisode]);
 
   const restoreFocusToEpisodeBtn = useCallback((epIndex: number) => {
     setTimeout(() => {
@@ -696,8 +683,6 @@ export const EpisodesModal: FC<EpisodesModalProps> = ({
                           try { evt?.preventDefault?.(); evt?.stopPropagation?.(); } catch {}
                           if (epIdx < episodes.length - 1) {
                             navigateToEpisode(epIdx + 1);
-                          } else {
-                            navigateToCancel();
                           }
                           return false;
                         }
@@ -709,8 +694,6 @@ export const EpisodesModal: FC<EpisodesModalProps> = ({
                           e.stopPropagation();
                           if (epIdx < episodes.length - 1) {
                             navigateToEpisode(epIdx + 1);
-                          } else {
-                            navigateToCancel();
                           }
                         } else if (e.key === "ArrowUp") {
                           e.preventDefault();
@@ -815,50 +798,6 @@ export const EpisodesModal: FC<EpisodesModalProps> = ({
               })
             )}
           </div>
-        </div>
-
-        {/* Нижняя панель с кнопкой закрытия/отмены того же размера */}
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            padding: "8px 12px 10px 12px",
-            borderTop: "1px solid rgba(255,255,255,0.08)",
-            flexShrink: 0,
-          }}
-        >
-          <Focusable
-            className="ds-btn ds-btn--compact"
-            noFocusRing
-            tabIndex={0}
-            onActivate={closeModal}
-            onClick={closeModal}
-            onCancelButton={closeModal}
-            onGamepadDirection={(evt: any) => {
-              if (isEvtUp(evt)) {
-                try { evt?.preventDefault?.(); evt?.stopPropagation?.(); } catch {}
-                const rows = listRef.current?.querySelectorAll<HTMLElement>(".projacktor-torrent-ep-row");
-                if (rows && rows.length > 0) {
-                  navigateToEpisode(rows.length - 1);
-                  return false;
-                }
-              }
-              return undefined;
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "ArrowUp") {
-                e.preventDefault();
-                e.stopPropagation();
-                const rows = listRef.current?.querySelectorAll<HTMLElement>(".projacktor-torrent-ep-row");
-                if (rows && rows.length > 0) {
-                  navigateToEpisode(rows.length - 1);
-                }
-              }
-            }}
-            style={modalBtnStyle}
-          >
-            {t("cancel")}
-          </Focusable>
         </div>
       </Focusable>
     </ModalRoot>

@@ -23,6 +23,8 @@ export function usePlayerController({
   const [frameHoldVisible, setFrameHoldVisible] = useState(false);
   const frameHoldActiveRef = useRef(false);
   const frameReqIdRef = useRef(0);
+  const previewInFlightRef = useRef(false);
+  const pendingPreviewTimeRef = useRef<number | null>(null);
   const playBtnRef = useRef<HTMLDivElement>(null);
   const subtitleBtnRef = useRef<HTMLDivElement>(null);
   const audioBtnRef = useRef<HTMLDivElement>(null);
@@ -42,41 +44,69 @@ export function usePlayerController({
     return filePath.startsWith("http://") || filePath.startsWith("https://") ? null : filePath;
   })();
 
+  const fetchPreviewFrame = useCallback((targetTime: number) => {
+    if (isOnline || !actualFilePath || targetTime < 0) return;
+    if (previewInFlightRef.current) {
+      pendingPreviewTimeRef.current = targetTime;
+      return;
+    }
+    previewInFlightRef.current = true;
+    const reqId = frameReqIdRef.current;
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    const finish = () => {
+      previewInFlightRef.current = false;
+      const nextTime = pendingPreviewTimeRef.current;
+      pendingPreviewTimeRef.current = null;
+      if (nextTime !== null && frameHoldActiveRef.current && reqId === frameReqIdRef.current) {
+        fetchPreviewFrame(nextTime);
+      }
+    };
+    img.onload = () => {
+      if (frameHoldActiveRef.current && reqId === frameReqIdRef.current) {
+        const c = frameHoldCanvasRef.current;
+        if (c) {
+          if (!c.width || !c.height) {
+            c.width = img.naturalWidth || 640;
+            c.height = img.naturalHeight || 360;
+          }
+          const ctx = c.getContext("2d");
+          if (ctx) {
+            try { ctx.drawImage(img, 0, 0, c.width, c.height); } catch {}
+          }
+        }
+      }
+      finish();
+    };
+    img.onerror = finish;
+    img.src = `${API_BASE}/stream/frame?file=${encodeURIComponent(actualFilePath)}&time=${Math.floor(targetTime)}`;
+  }, [actualFilePath, isOnline]);
+
   const holdFrame = useCallback((targetTime?: number) => {
     const video = videoRef.current;
     const canvas = frameHoldCanvasRef.current;
     if (!canvas) return;
-    if (video && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      const ctx = canvas.getContext("2d");
-      if (ctx) {
-        try { ctx.drawImage(video, 0, 0, canvas.width, canvas.height); } catch {}
-      }
-      frameHoldActiveRef.current = true;
-      setFrameHoldVisible(true);
-    }
-    if (!isOnline && actualFilePath && targetTime !== undefined && targetTime >= 0) {
-      const reqId = ++frameReqIdRef.current;
-      const img = new Image();
-      img.crossOrigin = "anonymous";
-      img.onload = () => {
-        if (!frameHoldActiveRef.current || reqId !== frameReqIdRef.current) return;
-        const c = frameHoldCanvasRef.current;
-        if (!c) return;
-        c.width = img.naturalWidth || c.width || 640;
-        c.height = img.naturalHeight || c.height || 360;
-        const ctx = c.getContext("2d");
+    if (!frameHoldActiveRef.current) {
+      if (video && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        const ctx = canvas.getContext("2d");
         if (ctx) {
-          try { ctx.drawImage(img, 0, 0, c.width, c.height); } catch {}
+          try { ctx.drawImage(video, 0, 0, canvas.width, canvas.height); } catch {}
         }
-      };
-      img.src = `${API_BASE}/stream/frame?file=${encodeURIComponent(actualFilePath)}&time=${Math.floor(targetTime)}`;
+        try { video.pause(); } catch {}
+        frameHoldActiveRef.current = true;
+        setFrameHoldVisible(true);
+      }
     }
-  }, [actualFilePath, isOnline]);
+    if (targetTime !== undefined && targetTime >= 0) {
+      fetchPreviewFrame(targetTime);
+    }
+  }, [fetchPreviewFrame]);
 
   const clearFrameHold = useCallback(() => {
     frameReqIdRef.current += 1;
+    pendingPreviewTimeRef.current = null;
     if (frameHoldActiveRef.current) {
       frameHoldActiveRef.current = false;
       setFrameHoldVisible(false);
