@@ -59,7 +59,6 @@ export const TorrentList: FC<TorrentListProps> = memo(({
           style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 28, gap: 8, outline: "none" }}
         >
           <Spinner />
-          <span style={{ fontSize: 12, opacity: 0.6 }}>{t("searchingTorrents")}</span>
         </Focusable>
       ) : sortedTorrents.length === 0 ? (
         <div style={{ textAlign: "center", padding: "24px 16px", color: "rgba(255,255,255,0.4)", fontSize: 12, lineHeight: "1.4", display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>

@@ -549,7 +549,6 @@ export const EpisodesModal: FC<EpisodesModalProps> = ({
                 }}
               >
                 <Spinner />
-                <span style={{ fontSize: 12, opacity: 0.6 }}>{t("loadingEpisodes")}</span>
               </div>
             ) : episodes.length === 0 ? (
               <div
@@ -598,8 +597,10 @@ export const EpisodesModal: FC<EpisodesModalProps> = ({
 
                 const isEpCompleted =
                   ep.downloaded === true || (ep.downloaded === undefined && hasLocalFile);
+                // "Downloading" status comes only from the backend flag (media.selected_files).
+                // aria2 stale bytes on disk must never turn other episodes into active downloads.
                 const isEpSelected = ep.selected === true || userSelectedEpIndices.has(ep.index);
-                const isEpPartial = !isEpCompleted && ep.completed > 0;
+                const isEpPartial = !isEpCompleted && isEpSelected && ep.completed > 0;
                 const isEpCancelling = cancellingEpIdx === ep.index;
                 const isEpDeleting = deletingEpIdx === ep.index;
                 const isEpInQueueOrDownloading =

@@ -198,7 +198,7 @@ export const TrackSelectionMenu: FC<TrackSelectionMenuProps> = ({
                 >
                   <FaCheck style={{ fontSize: 10, opacity: isSelected ? 1 : 0, flexShrink: 0 }} />
                   <span style={{ fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {track.title || (track.lang ? `${t("audioLang")} (${track.lang.toUpperCase()})` : `${t("trackNumber")}${track.index}`)}
+                    {track.title || (track.lang ? `${t("audio")} (${track.lang.toUpperCase()})` : `${t("trackNumber")}${track.index}`)}
                   </span>
                 </Focusable>
               );

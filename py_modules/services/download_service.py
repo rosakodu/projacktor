@@ -21,6 +21,62 @@ from .media_cleanup import aria2_file_paths, episode_file_paths, indexed_file_pa
 class DownloadService:
     def __init__(self, context=None):
         self.context = context
+        self._pending_tasks: set = set()
+        self._pending_keys: dict = {}
+
+    @staticmethod
+    def _clear_stale_aria2_bytes(dm, gid, media_row, keep_indexes) -> list[str]:
+        """Drops already downloaded bytes of files that are no longer selected.
+
+        aria2 keeps partial data for every file it ever touched, so the UI shows stale
+        progress for episodes nobody downloads. Truncating those files removes it without
+        touching selected files, indexed DB files or completed episodes.
+        """
+        if not dm or not gid:
+            return []
+        keep = {str(i) for i in (keep_indexes or ())}
+        try:
+            files = dm.get_files(gid) or []
+        except Exception as e:
+            logger.warning(f"_clear_stale_aria2_bytes: get_files failed for gid {gid}: {e}")
+            return []
+        ddir = (media_row.get('download_dir') or '') if media_row is not None else ''
+        root = os.path.realpath(ddir) if ddir and os.path.isabs(ddir) else None
+        protected = set()
+        if media_row is not None:
+            try:
+                mid = media_row['id']
+            except (KeyError, IndexError, TypeError):
+                mid = None
+            if mid is not None:
+                protected = {os.path.realpath(path) for path in indexed_file_paths(get_db(), mid)}
+        cleared = []
+        for af in files:
+            idx = str(af.get('index', ''))
+            path = af.get('path') or ''
+            if not idx or idx in keep or af.get('selected') == 'true':
+                continue
+            if not path or not os.path.isabs(path) or path.startswith('[METADATA]'):
+                continue
+            completed = int(af.get('completedLength', 0) or 0)
+            total = int(af.get('length', 0) or 0)
+            if completed <= 0 or (total > 0 and completed >= total):
+                continue
+            if root and os.path.commonpath((root, os.path.realpath(path))) != root:
+                continue
+            if os.path.realpath(path) in protected:
+                continue
+            try:
+                with open(path, 'r+b') as fh:
+                    fh.truncate(0)
+                cleared.append(idx)
+            except FileNotFoundError:
+                cleared.append(idx)
+            except Exception as e:
+                logger.warning(f"_clear_stale_aria2_bytes: could not truncate {path}: {e}")
+        if cleared:
+            logger.info(f"_clear_stale_aria2_bytes: cleared bytes of files {','.join(cleared)} for gid {gid}")
+        return cleared
 
     def _unselect_and_restart_aria2(self, dm, gid, media_row, target_aria2_idx, af_list, db, mid) -> tuple[str | None, str]:
         current_selected = set(str(af['index']) for af in af_list if af.get('selected') == 'true')
@@ -117,7 +173,7 @@ class DownloadService:
         finally:
             db.close()
 
-    async def start_download(self, mid: int, file_indices: str = "", dm=None) -> dict:
+    async def start_download(self, mid: int, file_indices: str = "", dm=None, pause_after_metadata: bool = False) -> dict:
         dm = dm or (self.context.dm if self.context else None)
         try:
             db = get_db()
@@ -147,6 +203,8 @@ class DownloadService:
                 }
                 if file_indices:
                     options["select-file"] = str(file_indices)
+                elif pause_after_metadata:
+                    options["pause-metadata"] = "true"
 
                 target_hash = parse_magnet_hash(magnet)
 
@@ -158,6 +216,7 @@ class DownloadService:
                         if cand_hash and target_hash and cand_hash != target_hash:
                             logger.info(f"start_download: Detected different torrent {cand_hash} != {target_hash}, cleaning old task")
                             self.cleanup_old_torrent_download(mid, ddir, gid, cand_hash, dm)
+                            cursor.execute("UPDATE media SET selected_files=NULL WHERE id=?", (mid,))
                             gid = None
                             cursor.execute("""
                                 UPDATE downloads
@@ -174,6 +233,7 @@ class DownloadService:
                     if dl_hash and target_hash and dl_hash != target_hash:
                         logger.info(f"start_download: dl_hash {dl_hash} != {target_hash}, cleaning old task")
                         self.cleanup_old_torrent_download(mid, ddir, gid or '', dl_hash, dm)
+                        cursor.execute("UPDATE media SET selected_files=NULL WHERE id=?", (mid,))
                         gid = None
 
                 if not st and target_hash and dm:
@@ -202,14 +262,15 @@ class DownloadService:
                         st = dm.get_status(gid) or st
                     if file_indices:
                         dm.select_files(gid, str(file_indices))
-                    else:
+                    elif not pause_after_metadata:
                         try:
                             flist = dm.get_files(gid) or []
                             if flist:
                                 dm.select_files(gid, f"1-{len(flist)}")
                         except Exception as e:
                             logger.warning(f"Failed to select all files for gid {gid}: {e}")
-                    dm.resume(gid)
+                    if not pause_after_metadata:
+                        dm.resume(gid)
                     if dl:
                         cursor.execute("UPDATE downloads SET aria2_gid=?, status='downloading', error_message=NULL, magnet_uri=?, torrent_title=?, quality=? WHERE id=?", 
                                        (gid, magnet, m['torrent_title'], m['quality'], dl['id']))
@@ -230,7 +291,7 @@ class DownloadService:
                     db.commit()
                     if dm:
                         dm.sync_once()
-                    return {"success": True, "gid": gid}
+                    return {"success": True, "gid": gid, "created": False}
 
                 new_gid = dm.add_download(magnet, ddir, options) if dm else None
                 if not new_gid:
@@ -256,12 +317,164 @@ class DownloadService:
                 db.commit()
                 if dm:
                     dm.sync_once()
-                return {"success": True, "gid": new_gid}
+                return {"success": True, "gid": new_gid, "created": True}
             finally:
                 db.close()
         except Exception as e:
             logger.error(f"DownloadService start_download error: {e}")
             return {"success": False, "error": str(e)}
+
+    @staticmethod
+    def _aria2_real_files(af_list) -> list[dict]:
+        return [
+            af for af in (af_list or [])
+            if isinstance(af, dict) and af.get('path') and not str(af['path']).startswith('[METADATA]')
+        ]
+
+    @staticmethod
+    def _load_selected_files(media_row) -> set:
+        if media_row is None:
+            return set()
+        try:
+            raw = media_row['selected_files']
+        except (KeyError, IndexError, TypeError):
+            return set()
+        return {part.strip() for part in str(raw or '').split(',') if part.strip()}
+
+    @staticmethod
+    def _store_selected_files(mid, indexes) -> None:
+        value = ",".join(sorted({str(i) for i in indexes if str(i).strip()}, key=int)) or None
+        db = get_db()
+        try:
+            db.execute("UPDATE media SET selected_files=? WHERE id=?", (value, mid))
+            db.commit()
+        finally:
+            db.close()
+
+    def _apply_episode_selection(self, dm, gid, af_list, target_ep, target_name, idx, created: bool,
+                                 stored_selected=None, mid=None, media_row=None) -> dict:
+        real_files = self._aria2_real_files(af_list)
+        matched_af = match_aria2_file(real_files, target_ep=target_ep, target_name=target_name, ep_index=idx)
+        if not matched_af:
+            logger.warning(f"download_episode: could not match aria2 file for {target_name}, keeping task paused")
+            if created:
+                try:
+                    dm.pause(gid)
+                except Exception:
+                    pass
+                return {"success": True, "gid": gid, "note": "download_paused_unmatched"}
+            try:
+                dm.resume(gid)
+            except Exception:
+                pass
+            return {"success": True, "gid": gid, "note": "download_started_unmatched"}
+
+        target_aria2_idx = str(matched_af['index'])
+        if created and mid is not None:
+            try:
+                self._store_selected_files(mid, [])
+                logger.info(f"download_episode: torrent recreated for media {mid}, selection reset")
+            except Exception as e:
+                logger.warning(f"download_episode: failed to reset selection for media {mid}: {e}")
+        selected = {target_aria2_idx}
+
+        selected_str = ",".join(sorted(selected, key=int))
+        try:
+            dm.select_files(gid, selected_str)
+        except Exception as ce:
+            logger.warning(f"download_episode: changeOption select-file failed: {ce}")
+            if created:
+                try:
+                    dm.pause(gid)
+                except Exception:
+                    pass
+                return {"success": True, "gid": gid, "note": "download_paused_select_failed"}
+        # Cleanup runs only after aria2 applied select-file, so the real flags are visible.
+        try:
+            self._clear_stale_aria2_bytes(dm, gid, media_row, selected)
+        except Exception as ce:
+            logger.warning(f"download_episode: stale byte cleanup failed for gid {gid}: {ce}")
+        try:
+            dm.resume(gid)
+        except Exception:
+            pass
+        logger.info(f"download_episode: selected file(s) {selected_str} for gid {gid}")
+        if mid is not None:
+            try:
+                self._store_selected_files(mid, selected)
+            except Exception as e:
+                logger.warning(f"download_episode: failed to store selection for media {mid}: {e}")
+
+        return {"success": True, "gid": gid, "aria2_index": target_aria2_idx}
+
+    def _track_background(self, coro, key=None) -> None:
+        if key is not None:
+            existing = self._pending_keys.get(key)
+            if existing is not None and not existing.done():
+                coro.close()
+                logger.info(f"download_episode: background selection already waiting for {key}, reused")
+                return
+        task = asyncio.create_task(coro)
+        self._pending_tasks.add(task)
+        if key is not None:
+            self._pending_keys[key] = task
+
+        def _done(t):
+            self._pending_tasks.discard(t)
+            if key is not None and self._pending_keys.get(key) is t:
+                self._pending_keys.pop(key, None)
+
+        task.add_done_callback(_done)
+
+    async def _select_episode_when_metadata_ready(self, mid, gid, idx, target_ep, target_name, dm) -> None:
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + 300
+        db = None
+        try:
+            while loop.time() < deadline:
+                try:
+                    st = dm.get_status(gid)
+                except Exception as e:
+                    logger.debug(f"download_episode: status check failed for gid {gid}: {e}")
+                    st = None
+                if not st:
+                    return
+                followed = st.get('followedBy') or []
+                if followed:
+                    gid = followed[0]
+                    try:
+                        db = db or get_db()
+                        db.execute("UPDATE downloads SET aria2_gid=? WHERE media_id=?", (gid, mid))
+                        db.commit()
+                    except Exception as e:
+                        logger.warning(f"download_episode: failed to store new gid {gid}: {e}")
+                try:
+                    af_list = dm.get_files(gid) or []
+                except Exception:
+                    af_list = []
+                if self._aria2_real_files(af_list):
+                    try:
+                        db = db or get_db()
+                        row = db.execute("SELECT selected_files FROM media WHERE id=?", (mid,)).fetchone()
+                        stored = self._load_selected_files(row)
+                    except Exception as e:
+                        logger.warning(f"download_episode: failed to read stored selection for media {mid}: {e}")
+                        stored = set()
+                    logger.info(f"download_episode: metadata ready in background for gid {gid}, applying selection once")
+                    self._apply_episode_selection(dm, gid, af_list, target_ep, target_name, idx, False, stored, mid)
+                    return
+                await asyncio.sleep(2)
+            logger.info(f"download_episode: metadata for gid {gid} did not arrive in background window")
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            logger.error(f"download_episode: background selection error: {e}")
+        finally:
+            if db is not None:
+                try:
+                    db.close()
+                except Exception:
+                    pass
 
     async def download_episode(self, mid: int, file_index: int, dm=None, library_service=None, ts=None) -> dict:
         dm = dm or (self.context.dm if self.context else None)
@@ -277,61 +490,41 @@ class DownloadService:
             episodes = await library_service.get_episodes(mid, ts=ts, dm=dm) if library_service else []
             target_ep = find_target_episode(episodes, idx)
             target_name = target_ep.get('name', '') if target_ep else ''
+            stored_selected = self._load_selected_files(m)
 
-            # Check if this media already has an active task in aria2
-            dl = db.execute("SELECT * FROM downloads WHERE media_id=?", (mid,)).fetchone()
-            existing_gid = dl['aria2_gid'] if dl else None
-            existing_st = dm.get_status(existing_gid) if (existing_gid and dm) else None
-
-            start_res = await self.start_download(mid, "", dm)
+            start_res = await self.start_download(mid, "", dm, pause_after_metadata=True)
             gid = start_res.get('gid')
             if not gid or not dm:
                 return start_res
+            created = bool(start_res.get('created'))
 
             af_list = []
             for _ in range(30):
                 st = dm.get_status(gid)
                 if st and st.get('followedBy') and len(st['followedBy']) > 0:
                     gid = st['followedBy'][0]
+                    created = True
                     try:
                         db.execute("UPDATE downloads SET aria2_gid=? WHERE media_id=?", (gid, mid))
                         db.commit()
                     except Exception:
                         pass
                 af_list = dm.get_files(gid) or []
-                if af_list and any(af.get('path') and not af.get('path').startswith('[METADATA]') for af in af_list):
+                if self._aria2_real_files(af_list):
                     break
                 await asyncio.sleep(0.5)
 
-            if not af_list or not any(af.get('path') and not af.get('path').startswith('[METADATA]') for af in af_list):
-                logger.info(f"download_episode: aria2 has no real file list yet for gid {gid}, proceeding in background")
+            if not self._aria2_real_files(af_list):
+                logger.info(f"download_episode: aria2 has no real file list yet for gid {gid}, waiting in background")
+                self._track_background(
+                    self._select_episode_when_metadata_ready(mid, gid, idx, target_ep, target_name, dm),
+                    key=f"{mid}:{target_name}",
+                )
                 return {"success": True, "gid": gid, "note": "download_started_waiting_metadata"}
 
-            matched_af = match_aria2_file(af_list, target_ep=target_ep, target_name=target_name, ep_index=idx)
-            if matched_af:
-                target_aria2_idx = str(matched_af['index'])
-                current_selected = set(str(af['index']) for af in af_list if af.get('selected') == 'true')
-                if not existing_st or len(current_selected) >= len(af_list) or len(current_selected) == 0:
-                    current_selected = {target_aria2_idx}
-                else:
-                    current_selected.add(target_aria2_idx)
-
-                selected_str = ",".join(sorted(current_selected, key=int))
-                try:
-                    dm.select_files(gid, selected_str)
-                    dm.resume(gid)
-                    logger.info(f"download_episode: selected file(s) {selected_str} for gid {gid}")
-                except Exception as ce:
-                    logger.warning(f"download_episode: changeOption select-file failed: {ce}")
-
-                return {"success": True, "gid": gid, "aria2_index": target_aria2_idx}
-            else:
-                logger.warning(f"download_episode: could not match aria2 file for {target_name}, keeping background download active")
-                try:
-                    dm.resume(gid)
-                except Exception:
-                    pass
-                return {"success": True, "gid": gid, "note": "download_started_unmatched"}
+            return self._apply_episode_selection(
+                dm, gid, af_list, target_ep, target_name, idx, created, stored_selected, mid
+            )
         except Exception as e:
             logger.error(f"DownloadService download_episode error: {e}")
             return {"success": False, "error": str(e)}
@@ -388,6 +581,10 @@ class DownloadService:
                     logger.info(f"cancel_episode_download: restarted aria2 without ep {target_aria2_idx}, new files {selected_str}")
                 else:
                     logger.info(f"cancel_episode_download: no episodes left selected, marked download as paused for mid {mid}")
+                try:
+                    self._store_selected_files(mid, selected_str.split(',') if selected_str else [])
+                except Exception as dbe:
+                    logger.warning(f"cancel_episode_download: failed to store selection: {dbe}")
 
             remove_media_files(db, mid, candidate_paths)
 
@@ -431,7 +628,7 @@ class DownloadService:
                 except Exception:
                     pass
                 db.commit()
-            elif len(completed_files) > 0:
+            elif has_completed_files:
                 db.execute("UPDATE media SET in_library=1, status='downloaded' WHERE id=?", (mid,))
                 db.commit()
 

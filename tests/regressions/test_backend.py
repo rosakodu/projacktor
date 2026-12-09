@@ -300,6 +300,143 @@ class BackendRegressionTests(unittest.TestCase):
                 {("movie", movie_id), ("tv", 11)},
             )
 
+    def test_episode_download_pauses_metadata_and_selects_single_file(self):
+        _execute_schema_and_migrations(self.db_path)
+        with self.connect() as db:
+            mid = db.execute(
+                "INSERT INTO media (media_type, title) VALUES ('tv', 'Show')"
+            ).lastrowid
+            db.execute(
+                "UPDATE media SET magnet_uri=?, download_dir=?, torrent_title='Show', quality='1080p' WHERE id=?",
+                ("magnet:?xt=urn:btih:" + "b" * 40, str(self.root), mid),
+            )
+        dm = Mock()
+        dm._rpc_call.return_value = []
+        dm.add_download.return_value = "gidNew"
+        dm.get_status.return_value = {"gid": "gidNew", "status": "paused"}
+        dm.get_files.return_value = [
+            {"index": "1", "path": str(self.root / "Show.S01E01.mkv"), "selected": "true", "completedLength": "0"},
+            {"index": "2", "path": str(self.root / "Show.S01E02.mkv"), "selected": "true", "completedLength": "0"},
+        ]
+        library = Mock()
+        library.get_episodes = AsyncMock(return_value=[
+            {"index": 1, "name": "Show.S01E01.mkv", "size": 100},
+            {"index": 2, "name": "Show.S01E02.mkv", "size": 100},
+        ])
+        with patch("py_modules.services.download_service.get_db", self.connect):
+            result = asyncio.run(
+                DownloadService().download_episode(mid, 2, dm=dm, library_service=library)
+            )
+
+        self.assertTrue(result["success"], result)
+        options = dm.add_download.call_args.args[2]
+        self.assertEqual(options.get("pause-metadata"), "true")
+        self.assertNotIn("select-file", options)
+        dm.select_files.assert_called_once_with("gidNew", "2")
+        dm.resume.assert_called_once_with("gidNew")
+        with self.connect() as db:
+            self.assertEqual(
+                db.execute("SELECT selected_files FROM media WHERE id=?", (mid,)).fetchone()[0], "2"
+            )
+
+    def test_episode_selection_keeps_only_requested_file_when_nothing_started(self):
+        dm = Mock()
+        af_list = [
+            {"index": "1", "path": "/tmp/Show.S01E01.mkv", "selected": "true", "completedLength": "0"},
+            {"index": "2", "path": "/tmp/Show.S01E02.mkv", "selected": "true", "completedLength": "0"},
+        ]
+        target = {"index": 2, "name": "Show.S01E02.mkv"}
+
+        result = DownloadService()._apply_episode_selection(
+            dm, "gid1", af_list, target, "Show.S01E02.mkv", 2, True
+        )
+
+        self.assertEqual(result["aria2_index"], "2")
+        dm.select_files.assert_called_once_with("gid1", "2")
+        dm.resume.assert_called_once_with("gid1")
+
+    def test_episode_selection_overwrites_previous_stored_choice(self):
+        dm = Mock()
+        af_list = [
+            {"index": "1", "path": "/tmp/Show.S01E01.mkv", "selected": "true", "completedLength": "512"},
+            {"index": "2", "path": "/tmp/Show.S01E02.mkv", "selected": "false", "completedLength": "0"},
+            {"index": "3", "path": "/tmp/Show.S01E03.mkv", "selected": "false", "completedLength": "0"},
+        ]
+        target = {"index": 3, "name": "Show.S01E03.mkv"}
+
+        result = DownloadService()._apply_episode_selection(
+            dm, "gid1", af_list, target, "Show.S01E03.mkv", 3, False, stored_selected={"1", "2"}
+        )
+
+        self.assertEqual(result["aria2_index"], "3")
+        dm.select_files.assert_called_once_with("gid1", "3")
+
+    def test_stale_aria2_bytes_cleared_only_for_unselected_files(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: None)
+        rows = []
+        for name, size in (("E01.mkv", 500), ("E02.mkv", 400), ("E03.mkv", 300)):
+            path = root / name
+            path.write_bytes(b"x" * size)
+            rows.append(path)
+        dm = Mock()
+        dm.get_files.return_value = [
+            {"index": "1", "path": str(rows[0]), "selected": "true", "completedLength": "250", "length": "1000"},
+            {"index": "2", "path": str(rows[1]), "selected": "false", "completedLength": "400", "length": "1000"},
+            {"index": "3", "path": str(rows[2]), "selected": "false", "completedLength": "1000", "length": "1000"},
+            {"index": "4", "path": "[METADATA]Show", "selected": "false", "completedLength": "50", "length": "50"},
+        ]
+        cleared = DownloadService()._clear_stale_aria2_bytes(dm, "gid1", {"download_dir": str(root)}, {"1"})
+
+        self.assertEqual(cleared, ["2"])
+        self.assertEqual(rows[0].stat().st_size, 500)
+        self.assertEqual(rows[1].stat().st_size, 0)
+        self.assertEqual(rows[2].stat().st_size, 300)
+
+    def test_stale_bytes_cleanup_skips_files_outside_download_dir(self):
+        root = Path(tempfile.mkdtemp())
+        outside = Path(tempfile.mkdtemp()) / "other.mkv"
+        outside.write_bytes(b"x" * 10)
+        dm = Mock()
+        dm.get_files.return_value = [
+            {"index": "1", "path": str(outside), "selected": "false", "completedLength": "5", "length": "10"},
+        ]
+        cleared = DownloadService()._clear_stale_aria2_bytes(dm, "gid1", {"download_dir": str(root)}, set())
+
+        self.assertEqual(cleared, [])
+        self.assertEqual(outside.stat().st_size, 10)
+
+    def test_background_waiter_is_not_duplicated_for_same_episode(self):
+        async def run():
+            svc = DownloadService()
+            order = []
+
+            async def slow():
+                order.append("run")
+
+            svc._track_background(slow(), key="1:E01")
+            svc._track_background(slow(), key="1:E01")
+            self.assertEqual(len(svc._pending_tasks), 1)
+            await asyncio.gather(*svc._pending_tasks)
+
+        asyncio.run(run())
+
+    def test_episode_selection_ignores_default_select_all_with_extra_files(self):
+        dm = Mock()
+        af_list = [
+            {"index": str(i), "path": f"/tmp/Show.S01E{i:02d}.mkv", "selected": "true", "completedLength": "0"}
+            for i in range(1, 67)
+        ]
+        af_list.append({"index": "67", "path": "/tmp/RARBG.txt", "selected": "false", "completedLength": "0"})
+        target = {"index": 1, "name": "Show.S01E01.mkv"}
+
+        result = DownloadService()._apply_episode_selection(
+            dm, "gid1", af_list, target, "Show.S01E01.mkv", 1, False
+        )
+
+        self.assertEqual(result["aria2_index"], "1")
+        dm.select_files.assert_called_once_with("gid1", "1")
+
     def test_aria2_failure_does_not_create_pending_download(self):
         _execute_schema_and_migrations(self.db_path)
         dm = Mock()

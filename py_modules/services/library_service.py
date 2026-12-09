@@ -285,6 +285,7 @@ class LibraryService:
                                 break
 
                     if af:
+                        ep['aria2_index'] = str(af.get('index', ''))
                         is_selected = (af.get('selected') == 'true')
                         c_len = int(af.get('completedLength', 0))
                         t_len = int(af.get('length', 0)) or expected_sz
@@ -374,6 +375,25 @@ class LibraryService:
                                 ep['path'] = mf_path
                                 ep['selected'] = True
                                 break
+
+            # Only the last applied choice (stored in media.selected_files) marks episodes as queued.
+            # aria2 briefly reports every file as selected before select-file is applied, so its
+            # per-file flags must not drive the UI state.
+            applied = set()
+            try:
+                raw_selected = m['selected_files']
+            except (KeyError, IndexError, TypeError):
+                raw_selected = None
+            if raw_selected:
+                applied = {part.strip() for part in str(raw_selected).split(',') if part.strip()}
+
+            for ep in episodes:
+                if ep.get('downloaded'):
+                    continue
+                ep_idx = ep.get('file_index')
+                if ep_idx is None:
+                    ep_idx = ep.get('index')
+                ep['selected'] = str(ep_idx) in applied or str(ep.get('aria2_index', '')) in applied
 
             # If there is no active or waiting aria2 task for this media, uncompleted episodes are NOT selected
             is_dl_active = False

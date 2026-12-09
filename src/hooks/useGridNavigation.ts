@@ -132,6 +132,7 @@ export function useGridNavigation<T = any>({
         } else if (dir === "up") {
           const clearBtn = root.querySelector<HTMLElement>(".projacktor-clear-hist-btn");
           if (clearBtn) {
+            lastNavAtRef.current = Date.now();
             doFocus(clearBtn);
             return true;
           }

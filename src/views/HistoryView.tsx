@@ -401,16 +401,11 @@ export const HistoryView: FC<HistoryViewProps> = memo(({ onPlayVideo, onSelectMo
             onGamepadDirection={(evt: any) => {
               const btn = evt?.detail?.button;
               if (btn === 10) {
-                const firstCard = rootRef.current?.querySelector<HTMLElement>(".projacktor-dl-poster-btn");
-                if (firstCard) {
-                  try { evt?.preventDefault?.(); evt?.stopPropagation?.(); } catch {}
-                  const doc = getActiveDocument(firstCard);
-                  doc?.querySelectorAll(".gpfocus").forEach((el) => el.classList.remove("gpfocus"));
-                  try { (firstCard as any).TakeFocus?.(0); } catch {}
-                  firstCard.focus();
-                  firstCard.classList.add("gpfocus", "gpfocuswithin");
-                  return false;
-                }
+                // DOWN is handled once by useGridNavigation (clear button -> poster).
+                // Moving focus here too would make the root handler pass the poster
+                // and land on the card buttons below it.
+                try { evt?.preventDefault?.(); evt?.stopPropagation?.(); } catch {}
+                return false;
               } else if (btn === 9) {
                 if (onNavigateUp) {
                   try { evt?.preventDefault?.(); evt?.stopPropagation?.(); } catch {}
@@ -427,6 +422,10 @@ export const HistoryView: FC<HistoryViewProps> = memo(({ onPlayVideo, onSelectMo
                   e.stopPropagation();
                   onNavigateUp();
                 }
+              } else if (e.key === "ArrowDown") {
+                e.preventDefault();
+                e.stopPropagation();
+                handleGamepadDirection({ detail: { button: 10 } });
               }
             }}
             style={{
@@ -520,6 +519,31 @@ export const HistoryView: FC<HistoryViewProps> = memo(({ onPlayVideo, onSelectMo
                   onFocus={(e: any) =>
                     handleCardFocus(item, e.currentTarget?.closest(".projacktor-dl-grid-card"))
                   }
+                  onGamepadDirection={(evt: any) => {
+                    if (evt?.detail?.button !== 9) return undefined;
+                    try {
+                      evt?.preventDefault?.();
+                      evt?.stopPropagation?.();
+                    } catch {}
+                    const clearBtn = rootRef.current?.querySelector<HTMLElement>(
+                      ".projacktor-clear-hist-btn"
+                    );
+                    if (!clearBtn) {
+                      onNavigateUp?.();
+                      return false;
+                    }
+                    const doc = getActiveDocument(clearBtn);
+                    doc?.querySelectorAll(".gpfocus, .gpfocuswithin").forEach((el) => {
+                      el.classList.remove("gpfocus");
+                      el.classList.remove("gpfocuswithin");
+                    });
+                    try {
+                      (clearBtn as any).TakeFocus?.(0);
+                    } catch {}
+                    clearBtn.focus();
+                    clearBtn.classList.add("gpfocus", "gpfocuswithin");
+                    return false;
+                  }}
                   title={item.title}
                 >
                   {posterUrl ? (
@@ -583,50 +607,15 @@ export const HistoryView: FC<HistoryViewProps> = memo(({ onPlayVideo, onSelectMo
                     onActivate={(e: any) => handleDelete(item, e)}
                     onGamepadDirection={(evt: any) => {
                       if (evt?.detail?.button === 9) {
-                        // Кнопка UP на геймпаде: направляем фокус на постер этой же карточки
-                        const card = (evt.currentTarget as HTMLElement)?.closest(".projacktor-dl-grid-card");
-                        const poster = card?.querySelector<HTMLElement>(".projacktor-dl-poster-btn");
-                        if (poster) {
-                          try {
-                            evt?.preventDefault?.();
-                            evt?.stopPropagation?.();
-                          } catch {}
-                          const doc = getActiveDocument(poster);
-                          doc?.querySelectorAll(".gpfocus, .gpfocuswithin").forEach((el) => {
-                            el.classList.remove("gpfocus");
-                            el.classList.remove("gpfocuswithin");
-                          });
-                          try {
-                            (poster as any).TakeFocus?.(0);
-                          } catch {}
-                          poster.focus();
-                          poster.classList.add("gpfocus", "gpfocuswithin");
-                          handleCardFocus(item, card as HTMLElement);
-                          return false;
-                        }
+                        // UP is handled once by useGridNavigation (button -> poster of this card).
+                        // Moving focus here too would make the next handler jump to Clear History.
+                        try {
+                          evt?.preventDefault?.();
+                          evt?.stopPropagation?.();
+                        } catch {}
+                        return false;
                       }
                       return undefined;
-                    }}
-                    onKeyDown={(e: any) => {
-                      if (e.key === "ArrowUp") {
-                        const card = (e.currentTarget as HTMLElement)?.closest(".projacktor-dl-grid-card");
-                        const poster = card?.querySelector<HTMLElement>(".projacktor-dl-poster-btn");
-                        if (poster) {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          const doc = getActiveDocument(poster);
-                          doc?.querySelectorAll(".gpfocus, .gpfocuswithin").forEach((el) => {
-                            el.classList.remove("gpfocus");
-                            el.classList.remove("gpfocuswithin");
-                          });
-                          try {
-                            (poster as any).TakeFocus?.(0);
-                          } catch {}
-                          poster.focus();
-                          poster.classList.add("gpfocus", "gpfocuswithin");
-                          handleCardFocus(item, card as HTMLElement);
-                        }
-                      }
                     }}
                     title={t("delete")}
                   >
