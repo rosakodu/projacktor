@@ -97,7 +97,7 @@ class StreamService:
 
             # 1. Check if local files are already downloaded (ONLY if not force_online)
             if not force_online:
-                m_files = db.execute("SELECT * FROM media_files WHERE media_id=? ORDER BY id ASC", (mid,)).fetchall()
+                m_files = db.execute("SELECT * FROM media_files WHERE media_id=? AND COALESCE(is_selected, 1) = 1 ORDER BY id ASC", (mid,)).fetchall()
                 if m_files and len(m_files) > 0:
                     target_file = None
                     if file_idx > 0:

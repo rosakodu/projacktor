@@ -15,7 +15,15 @@ from .aria2_helpers import (
     remove_aria2_tasks,
 )
 
-from .media_cleanup import aria2_file_paths, episode_file_paths, indexed_file_paths, remove_media_files
+from .media_cleanup import (
+    aria2_file_paths,
+    cleanup_file_paths,
+    episode_file_paths,
+    indexed_file_paths,
+    remove_media_files,
+    store_torrent_listing,
+    torrent_listing_paths,
+)
 
 
 class DownloadService:
@@ -404,6 +412,20 @@ class DownloadService:
                 self._store_selected_files(mid, selected)
             except Exception as e:
                 logger.warning(f"download_episode: failed to store selection for media {mid}: {e}")
+            # Remember every torrent file (selected or not) so delete_download can clean
+            # stale files later, even if aria2 no longer holds the task.
+            try:
+                ddir = (media_row.get('download_dir') if media_row is not None else '') or ''
+                listing = torrent_listing_paths(dm, gid, ddir)
+                if listing:
+                    db = get_db()
+                    try:
+                        store_torrent_listing(db, mid, listing, keep_indexes=selected)
+                        db.commit()
+                    finally:
+                        db.close()
+            except Exception as e:
+                logger.warning(f"download_episode: failed to store torrent listing for media {mid}: {e}")
 
         return {"success": True, "gid": gid, "aria2_index": target_aria2_idx}
 
@@ -900,7 +922,7 @@ class DownloadService:
             m = db.execute("SELECT * FROM media WHERE id=?", (mid,)).fetchone() if mid else None
 
             gid = row.get("aria2_gid") or ""
-            paths = indexed_file_paths(db, mid)
+            paths = cleanup_file_paths(db, mid)
             paths.update(aria2_file_paths(dm, gid, row.get("download_dir") or ""))
             remove_aria2_tasks(dm, gid=gid, target_hash=parse_magnet_hash(row.get("magnet_uri") or ""))
             remove_media_files(db, mid, paths)

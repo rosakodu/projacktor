@@ -503,6 +503,64 @@ class BackendRegressionTests(unittest.TestCase):
         with self.connect() as db:
             self.assertEqual(db.execute("SELECT id FROM media").fetchone()[0], 2)
 
+    def test_delete_download_removes_unselected_torrent_files(self):
+        _execute_schema_and_migrations(self.db_path)
+        library = self.root / "Videos"
+        library.mkdir()
+        selected = library / "E01.mkv"
+        stale = library / "E02.mkv"
+        for path in (selected, stale):
+            path.write_bytes(b"x" * 32)
+
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO media (id, title, media_type, download_dir) VALUES (1, 'Show', 'tv', ?)",
+                (str(library),),
+            )
+            db.execute(
+                "INSERT INTO media_files (media_id, file_path, file_name, is_selected) VALUES (1, ?, ?, 1)",
+                (str(selected), selected.name),
+            )
+            db.execute(
+                "INSERT INTO media_files (media_id, file_path, file_name, is_selected) VALUES (1, ?, ?, 0)",
+                (str(stale), stale.name),
+            )
+            db.execute(
+                "INSERT INTO downloads (id, media_id, magnet_uri, status, progress, download_speed) "
+                "VALUES (1, 1, 'magnet:?xt=urn:btih:" + "a" * 40 + "', 'completed', 100, 0)"
+            )
+
+        with patch("py_modules.services.download_service.get_db", self.connect), patch(
+            "py_modules.services.media_cleanup.load_settings", return_value={"download_path": str(library)}
+        ):
+            self.assertTrue(DownloadService().delete_download(1))
+
+        self.assertFalse(selected.exists())
+        self.assertFalse(stale.exists())
+        self.assertTrue(library.is_dir())
+
+    def test_torrent_listing_marks_only_chosen_file_as_selected(self):
+        _execute_schema_and_migrations(self.db_path)
+        with self.connect() as db:
+            db.execute("INSERT INTO media (id, title, media_type) VALUES (1, 'Show', 'tv')")
+            from py_modules.services.media_cleanup import store_torrent_listing
+            store_torrent_listing(
+                db,
+                1,
+                [("1", "/v/E01.mkv", "E01.mkv", 10), ("2", "/v/E02.mkv", "E02.mkv", 10)],
+                keep_indexes={"2"},
+            )
+            rows = {
+                row["file_name"]: row["is_selected"]
+                for row in db.execute("SELECT file_name, is_selected FROM media_files WHERE media_id=1")
+            }
+
+        self.assertEqual(rows, {"E01.mkv": 0, "E02.mkv": 1})
+        with patch("py_modules.services.media_cleanup.load_settings", return_value={"download_path": "/v"}), self.connect() as db:
+            from py_modules.services.media_cleanup import cleanup_file_paths, indexed_file_paths
+            self.assertEqual(len(cleanup_file_paths(db, 1)), 2)
+            self.assertEqual(indexed_file_paths(db, 1), {"/v/E02.mkv"})
+
     def test_delete_episode_does_not_search_shared_directory_for_same_name(self):
         _execute_schema_and_migrations(self.db_path)
         library = self.root / "Videos"

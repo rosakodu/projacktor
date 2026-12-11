@@ -30,7 +30,7 @@ from ..media.episodes import (
     episode_sort_key as _episode_sort_key
 )
 from .aria2_helpers import remove_aria2_tasks
-from .media_cleanup import aria2_file_paths, indexed_file_paths, remove_media_files
+from .media_cleanup import aria2_file_paths, cleanup_file_paths, indexed_file_paths, remove_media_files
 from .library_scanner import (
     LibraryScanner,
     VIDEO_EXTENSIONS,
@@ -164,7 +164,7 @@ class LibraryService:
                 return []
             
             video_exts = {'.mkv', '.mp4', '.avi', '.webm', '.ts', '.mov', '.m4v'}
-            existing_files = db.execute("SELECT * FROM media_files WHERE media_id=? ORDER BY file_name ASC", (mid,)).fetchall()
+            existing_files = db.execute("SELECT * FROM media_files WHERE media_id=? AND COALESCE(is_selected, 1) = 1 ORDER BY file_name ASC", (mid,)).fetchall()
             
             magnet = m.get('magnet_uri')
             if not magnet and m.get('download_dir') and os.path.isdir(m.get('download_dir')):
@@ -338,7 +338,7 @@ class LibraryService:
                         ep['selected'] = False
 
             # Check media_files for any completed episodes recorded in DB
-            m_files = db.execute("SELECT * FROM media_files WHERE media_id=? AND file_size > 102400", (mid,)).fetchall()
+            m_files = db.execute("SELECT * FROM media_files WHERE media_id=? AND file_size > 102400 AND COALESCE(is_selected, 1) = 1", (mid,)).fetchall()
             if m_files:
                 for ep in episodes:
                     if ep.get('downloaded'):
@@ -442,7 +442,7 @@ class LibraryService:
                            d.progress AS download_progress, d.download_speed,
                            d.total_size AS download_total_size,
                            d.downloaded_size AS download_downloaded_size,
-                           (SELECT COUNT(*) FROM media_files f WHERE f.media_id = d.media_id) AS file_count
+                           (SELECT COUNT(*) FROM media_files f WHERE f.media_id = d.media_id AND COALESCE(f.is_selected, 1) = 1) AS file_count
                     FROM downloads d
                     WHERE d.id IN ({placeholders})
                 """, batch)
@@ -496,7 +496,7 @@ class LibraryService:
             files_by_media: dict[int, list] = {}
             if rows:
                 for mf in db.execute(
-                    "SELECT * FROM media_files WHERE file_size > 102400 ORDER BY id ASC"
+                    "SELECT * FROM media_files WHERE file_size > 102400 AND COALESCE(is_selected, 1) = 1 ORDER BY id ASC"
                 ).fetchall():
                     files_by_media.setdefault(mf['media_id'], []).append(mf)
 
@@ -730,7 +730,7 @@ class LibraryService:
         try:
             m = db.execute("SELECT * FROM media WHERE id=?", (mid,)).fetchone()
             downloads = db.execute("SELECT * FROM downloads WHERE media_id=?", (mid,)).fetchall()
-            paths = indexed_file_paths(db, mid)
+            paths = cleanup_file_paths(db, mid)
             for download in downloads:
                 gid = download.get("aria2_gid") or ""
                 paths.update(aria2_file_paths(dm, gid, download.get("download_dir") or ""))

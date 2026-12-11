@@ -39,7 +39,7 @@ class HistoryService:
             for mf in db.execute(f"""
                 SELECT f.file_path, m.tmdb_id, m.title, m.media_type FROM media_files f
                 JOIN media m ON f.media_id = m.id
-                WHERE {mf_where}
+                WHERE {mf_where} AND COALESCE(f.is_selected, 1) = 1
                 ORDER BY f.id ASC
             """, mf_params).fetchall():
                 if mf.get('tmdb_id'):

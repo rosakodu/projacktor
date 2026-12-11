@@ -5,7 +5,7 @@ import os
 from ..constants import MISSING_DOWNLOAD_FILES
 from ..db import get_db
 from ..services.library_service import hide_missing_library_item
-from ..services.media_cleanup import indexed_file_paths, remove_media_files
+from ..services.media_cleanup import cleanup_file_paths, indexed_file_paths, remove_media_files
 
 
 def handle_library_list(handler, path="", query=None):
@@ -42,7 +42,7 @@ def handle_library_list(handler, path="", query=None):
         result = []
         for r in rows:
             d = dict(r)
-            m_files = db.execute("SELECT * FROM media_files WHERE media_id=? ORDER BY id ASC", (d['id'],)).fetchall()
+            m_files = db.execute("SELECT * FROM media_files WHERE media_id=? AND COALESCE(is_selected, 1) = 1 ORDER BY id ASC", (d['id'],)).fetchall()
             files_list = [
                 dict(f) for f in m_files
                 if os.path.isfile(f['file_path']) and not os.path.exists(f['file_path'] + ".aria2")
@@ -107,7 +107,7 @@ def handle_library_delete(handler, path="", query=None):
     mid = int(mid)
     db = get_db()
     try:
-        remove_media_files(db, mid, indexed_file_paths(db, mid))
+        remove_media_files(db, mid, cleanup_file_paths(db, mid))
         db.execute("DELETE FROM media WHERE id=?", (mid,))
         db.commit()
     finally:

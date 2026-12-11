@@ -88,6 +88,7 @@ def _execute_schema_and_migrations(db_path: str):
             episode_title TEXT,
             watched BOOLEAN DEFAULT 0,
             watch_progress INTEGER DEFAULT 0,
+            is_selected BOOLEAN DEFAULT 1,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
         CREATE TABLE IF NOT EXISTS downloads (
@@ -291,6 +292,12 @@ def _execute_schema_and_migrations(db_path: str):
         try:
             cursor.execute("DELETE FROM downloads WHERE status='queued' AND (downloaded_size=0 OR downloaded_size IS NULL) AND (aria2_gid IS NULL OR aria2_gid='') AND media_id IN (SELECT id FROM media WHERE in_library=0)")
         except Exception:
+            pass
+
+        # Safe migration: media_files rows that belong to the torrent listing but are not downloaded.
+        try:
+            cursor.execute("ALTER TABLE media_files ADD COLUMN is_selected BOOLEAN DEFAULT 1")
+        except sqlite3.OperationalError:
             pass
 
         conn.commit()

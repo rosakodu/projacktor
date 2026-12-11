@@ -288,7 +288,7 @@ class DownloadManager:
                 if row_dir and not os.path.isdir(row_dir):
                     media_id = row['media_id']
                     indexed_paths = cursor.execute(
-                        "SELECT file_path FROM media_files WHERE media_id=?", (media_id,)
+                        "SELECT file_path FROM media_files WHERE media_id=? AND COALESCE(is_selected, 1) = 1", (media_id,)
                     ).fetchall()
                     if not any(os.path.isfile(file['file_path']) for file in indexed_paths):
                         cursor.execute("""
