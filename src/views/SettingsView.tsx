@@ -29,6 +29,40 @@ import { isModalOpen, isPlayerActive } from "../runtime/homeInputBus";
 
 let cachedTorrServerPort: number = 8095;
 
+function isSteamVirtualKeyboardOpen(root: HTMLElement | null): boolean {
+  try {
+    const win = getActiveWindow() as any;
+    const g = globalThis as any;
+    for (const ctx of [g, win]) {
+      const vkm =
+        ctx?.SteamUIStore?.ActiveWindowInstance?.m_VirtualKeyboardManager ||
+        ctx?.g_SteamUIStore?.ActiveWindowInstance?.m_VirtualKeyboardManager ||
+        ctx?.SteamUIStore?.VirtualKeyboardManager ||
+        ctx?.VirtualKeyboardManager;
+      if (vkm) {
+        const showing = vkm.IsShowingVirtualKeyboard;
+        if (showing === true || showing?.m_currentValue === true || showing?.Value === true) {
+          return true;
+        }
+        const mShowing = vkm.m_bIsVirtualKeyboardShowing;
+        if (mShowing === true || mShowing?.m_currentValue === true || mShowing?.Value === true) {
+          return true;
+        }
+      }
+    }
+    const docs: Document[] = [];
+    const activeDoc = getActiveDocument(root);
+    if (activeDoc) docs.push(activeDoc);
+    if (typeof document !== "undefined" && !docs.includes(document)) docs.push(document);
+    for (const doc of docs) {
+      if (doc.querySelector(".VirtualKeyboardVisible")) {
+        return true;
+      }
+    }
+  } catch {}
+  return false;
+}
+
 interface SettingsViewProps {
   parserUrl: string;
   parserConnected: boolean;
@@ -282,6 +316,8 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ parserUrl, parserConn
       if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
       const root = rootRef.current;
       if (!root) return;
+      if (isModalOpen() || isPlayerActive() || isSteamVirtualKeyboardOpen(root)) return;
+      if (e.target && typeof Node !== "undefined" && e.target instanceof Node && !root.contains(e.target)) return;
       const doc = getActiveDocument(root);
       const active = doc?.activeElement;
       if (!active || !root.contains(active)) return;
@@ -298,6 +334,8 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ parserUrl, parserConn
       if (btn === 9 || btn === 10) {
         const root = rootRef.current;
         if (!root) return;
+        if (isModalOpen() || isPlayerActive() || isSteamVirtualKeyboardOpen(root)) return;
+        if (e.target && typeof Node !== "undefined" && e.target instanceof Node && !root.contains(e.target)) return;
         const doc = getActiveDocument(root);
         const active = doc?.activeElement;
         if (!active || !root.contains(active)) return;
@@ -313,7 +351,7 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ parserUrl, parserConn
     // 3. Прямые события геймпада (D-pad и левый стик через SteamClient.Input)
     const unController = subscribeControllerInput((e) => {
       if (!e.pressed) return;
-      if (isModalOpen() || isPlayerActive()) return;
+      if (isModalOpen() || isPlayerActive() || isSteamVirtualKeyboardOpen(rootRef.current)) return;
 
       const root = rootRef.current;
       if (!root) return;
@@ -375,6 +413,7 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ parserUrl, parserConn
       noFocusRing
       className="projacktor-content projacktor-settings"
       onGamepadDirection={(evt: any) => {
+        if (isSteamVirtualKeyboardOpen(rootRef.current)) return undefined;
         const btn = evt?.detail?.button;
         if (btn === 9) {
           // DPAD_UP: на самом верхнем элементе переходим в TabBar, иначе навигируем вверх
@@ -414,6 +453,7 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ parserUrl, parserConn
         return undefined;
       }}
       onKeyDown={(e) => {
+        if (isSteamVirtualKeyboardOpen(rootRef.current)) return;
         if (e.key === "ArrowUp") {
           const root = rootRef.current;
           if (!root) return;
@@ -485,6 +525,7 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ parserUrl, parserConn
                     if (jacredUrl.trim() !== parserUrl) void handleSaveSettings();
                   }}
                   onKeyDown={(e) => {
+                    if (isSteamVirtualKeyboardOpen(rootRef.current)) return;
                     if (e.key === "ArrowUp") {
                       e.preventDefault();
                       e.stopPropagation();
@@ -636,6 +677,7 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ parserUrl, parserConn
                   onChange={setDownloadPath}
                   placeholder="~/Videos/Projacktor"
                   onGamepadDirection={(evt: any) => {
+                    if (isSteamVirtualKeyboardOpen(rootRef.current)) return undefined;
                     if (evt?.detail?.button === 10) { // DPAD_DOWN
                       const firstPreset = rootRef.current?.querySelector<HTMLElement>(
                         ".projacktor-drive-preset"
@@ -654,6 +696,7 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ parserUrl, parserConn
                     return undefined;
                   }}
                   onKeyDown={(e) => {
+                    if (isSteamVirtualKeyboardOpen(rootRef.current)) return;
                     if (e.key === "ArrowDown") {
                       const firstPreset = rootRef.current?.querySelector<HTMLElement>(
                         ".projacktor-drive-preset"
@@ -677,6 +720,7 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ parserUrl, parserConn
                   onActivate={() => handleSaveDownloadPath()}
                   onClick={() => handleSaveDownloadPath()}
                   onGamepadDirection={(evt: any) => {
+                    if (isSteamVirtualKeyboardOpen(rootRef.current)) return undefined;
                     if (evt?.detail?.button === 10) { // DPAD_DOWN
                       const firstPreset = rootRef.current?.querySelector<HTMLElement>(
                         ".projacktor-drive-preset"
@@ -695,6 +739,7 @@ export const SettingsView: FC<SettingsViewProps> = memo(({ parserUrl, parserConn
                     return undefined;
                   }}
                   onKeyDown={(e) => {
+                    if (isSteamVirtualKeyboardOpen(rootRef.current)) return;
                     if (e.key === "ArrowDown") {
                       const firstPreset = rootRef.current?.querySelector<HTMLElement>(
                         ".projacktor-drive-preset"
