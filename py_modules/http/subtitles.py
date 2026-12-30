@@ -12,7 +12,7 @@ from ..media.subtitles import (
     convert_subtitles_to_vtt
 )
 from ..stream import unwrap_stream_source, probe_media_file
-from .subtitles_extract import extract_embedded_vtt
+from .subtitles_extract import extract_embedded_vtt, start_background_embedded_vtt_cache
 from .stream_local import check_stream_security
 
 EMPTY_VTT = b"WEBVTT\n\n"
@@ -83,7 +83,7 @@ def handle_stream_subtitles(handler, path="", query=None):
     os.makedirs(cache_dir, exist_ok=True)
     cache_path = os.path.join(cache_dir, hashlib.md5(f"{source}_{track_idx}".encode('utf-8')).hexdigest() + ".vtt")
 
-    if start_sec == 0.0 and os.path.isfile(cache_path) and os.path.getsize(cache_path) > 10:
+    if os.path.isfile(cache_path) and os.path.getsize(cache_path) > 10:
         try:
             with open(cache_path, 'rb') as f:
                 cdata = f.read()
@@ -125,6 +125,8 @@ def handle_stream_subtitles(handler, path="", query=None):
                     cf.write(vtt_out)
             except Exception:
                 pass
+        elif is_http:
+            start_background_embedded_vtt_cache(source, track_idx, is_http, cache_path)
         _send_vtt(handler, vtt_out, 'public, max-age=86400' if is_complete else 'no-cache', complete=is_complete)
     else:
         _send_vtt(handler, EMPTY_VTT)

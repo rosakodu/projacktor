@@ -111,7 +111,17 @@ export function usePlayerNavigation({
     const next = Math.max(0, Math.min(total - 1, dir === "down" ? curRef.current + 1 : curRef.current - 1));
     if (next !== curRef.current) {
       (isSub ? setActiveSubMenuIdx : setActiveAudioMenuIdx)(next); playNavSound();
-      (isSub ? subtitleMenuRef : audioMenuRef).current?.querySelectorAll<HTMLElement>(".ds-btn")?.[next]?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      const menuEl = (isSub ? subtitleMenuRef : audioMenuRef).current;
+      const items = menuEl?.querySelectorAll<HTMLElement>(".ds-btn");
+      if (items) {
+        items.forEach((btn, i) => { if (i !== next) btn.classList.remove("gpfocus"); });
+        const target = items[next];
+        if (target) {
+          try { target.focus(); } catch {}
+          target.classList.add("gpfocus");
+          target.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        }
+      }
     }
   }, [subtitleTracks.length, audioTracks.length, subtitleMenuRef, audioMenuRef]);
 

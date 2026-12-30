@@ -59,8 +59,22 @@ body:has(.projacktor-player-fullscreen) [class*="_3FIjYetykQsFYR08l1v7Ls"] {
 }
 
 .projacktor-player-dropdown-menu .ds-btn:focus,
-.projacktor-player-dropdown-menu .ds-btn.gpfocus,
-.projacktor-player-dropdown-menu .ds-btn.active-nav {
+.projacktor-player-dropdown-menu .ds-btn.gpfocus {
+  background: transparent !important;
+  border-color: rgba(255, 255, 255, 0.2) !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+.projacktor-player-dropdown-menu .ds-btn[data-selected="true"]:focus,
+.projacktor-player-dropdown-menu .ds-btn[data-selected="true"].gpfocus {
+  background: var(--ds-surface-hi) !important;
+  border-color: rgba(255, 255, 255, 0.3) !important;
+}
+
+.projacktor-player-dropdown-menu .ds-btn.active-nav,
+.projacktor-player-dropdown-menu .ds-btn.active-nav:focus,
+.projacktor-player-dropdown-menu .ds-btn.active-nav.gpfocus {
   background: #1a9fff !important;
   border-color: transparent !important;
   color: #ffffff !important;
@@ -69,8 +83,6 @@ body:has(.projacktor-player-fullscreen) [class*="_3FIjYetykQsFYR08l1v7Ls"] {
   outline-offset: -2px !important;
 }
 
-.projacktor-player-dropdown-menu .ds-btn:focus svg,
-.projacktor-player-dropdown-menu .ds-btn.gpfocus svg,
 .projacktor-player-dropdown-menu .ds-btn.active-nav svg {
   fill: #ffffff !important;
   color: #ffffff !important;
