@@ -1,23 +1,36 @@
 import { useState, useRef, useEffect, useCallback, RefObject } from "react";
 import { getActiveDocument } from "../../runtime/activeDoc";
 import { triggerHaptic } from "../../runtime/haptics";
+import { MediaPrefKeys, loadMediaPlayerPrefs, saveMediaPlayerPrefs } from "./playerPrefs";
 
 interface FocusVolumeProps {
   containerRef: RefObject<HTMLDivElement | null>;
   videoRef: RefObject<HTMLVideoElement | null>;
   playBtnRef: RefObject<HTMLDivElement | null>;
+  mediaPrefKeys?: MediaPrefKeys;
 }
 
 export function usePlayerFocusVolume({
-  containerRef, videoRef, playBtnRef,
+  containerRef, videoRef, playBtnRef, mediaPrefKeys,
 }: FocusVolumeProps) {
-  const [volume, setVolume] = useState<number>(1);
+  const initialVolume = loadMediaPlayerPrefs(mediaPrefKeys).volume ?? 1;
+  const [volume, setVolume] = useState<number>(initialVolume);
+  const mediaPrefKeysRef = useRef<MediaPrefKeys | undefined>(mediaPrefKeys);
+  mediaPrefKeysRef.current = mediaPrefKeys;
+  const prefKeySig = mediaPrefKeys ? `${mediaPrefKeys.fileKey}::${mediaPrefKeys.titleKey}` : "";
   const [volumeHudVisible, setVolumeHudVisible] = useState<boolean>(false);
   const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [speedHudVisible, setSpeedHudVisible] = useState<boolean>(false);
   const volumeHudTimerRef = useRef<number | null>(null);
   const speedHudTimerRef = useRef<number | null>(null);
-  const lastNonZeroVolumeRef = useRef<number>(1);
+  const lastNonZeroVolumeRef = useRef<number>(initialVolume > 0 ? initialVolume : 1);
+
+  useEffect(() => {
+    const saved = loadMediaPlayerPrefs(mediaPrefKeysRef.current).volume ?? 1;
+    setVolume(saved);
+    if (saved > 0) lastNonZeroVolumeRef.current = saved;
+    if (videoRef.current) videoRef.current.volume = saved;
+  }, [prefKeySig, videoRef]);
   const lastFocusedBtnRef = useRef<HTMLElement | null>(null);
   const focusHistoryRef = useRef<{ prev: HTMLElement | null; cur: HTMLElement | null; at: number }>({
     prev: null, cur: null, at: 0,
@@ -39,6 +52,7 @@ export function usePlayerFocusVolume({
     setVolume((prev) => {
       const next = Math.max(0, Math.min(1, Math.round((prev + delta) * 20) / 20));
       if (next > 0) lastNonZeroVolumeRef.current = next;
+      saveMediaPlayerPrefs(mediaPrefKeysRef.current, { volume: next });
       if (videoRef.current) videoRef.current.volume = next;
       triggerHaptic(next === 0 || next === 1 ? "medium" : "light", "both");
       return next;
@@ -50,6 +64,7 @@ export function usePlayerFocusVolume({
     setVolume((prev) => {
       const next = prev > 0 ? 0 : (lastNonZeroVolumeRef.current > 0 ? lastNonZeroVolumeRef.current : 1);
       if (prev > 0) lastNonZeroVolumeRef.current = prev;
+      saveMediaPlayerPrefs(mediaPrefKeysRef.current, { volume: next });
       if (videoRef.current) videoRef.current.volume = next;
       triggerHaptic("click", "both");
       return next;

@@ -37,15 +37,18 @@ def extract_embedded_vtt(source: str, track_idx: str, start_sec: float, is_http:
     th = threading.Thread(target=_reader, daemon=True)
     th.start()
     t0 = time.time()
-    max_wait = 20.0 if is_http else 10.0
+    max_wait = 22.0 if is_http else 30.0
     while time.time() - t0 < max_wait:
-        th.join(timeout=0.2)
+        th.join(timeout=0.25)
         if not th.is_alive():
             completed_full = True
             break
-        clen = sum(len(x) for x in chunks)
-        if (time.time() - t0 > 2.0 and clen > 150 and b"".join(chunks).count(b"-->") >= 3) or (clen > 32768 and b"".join(chunks).count(b"-->") >= 30):
-            break
+        if is_http:
+            elapsed = time.time() - t0
+            joined = b"".join(chunks)
+            cues = joined.count(b"-->")
+            if cues >= 60 or (elapsed >= 12.0 and cues >= 15) or len(joined) >= 65536:
+                break
 
     if proc.poll() is None:
         try:
@@ -53,6 +56,7 @@ def extract_embedded_vtt(source: str, track_idx: str, start_sec: float, is_http:
             proc.wait(timeout=0.5)
         except Exception:
             pass
+    th.join(timeout=0.5)
 
     raw_vtt = b"".join(chunks)
     if raw_vtt and b"-->" in raw_vtt:

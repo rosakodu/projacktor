@@ -18,12 +18,13 @@ from .stream_local import check_stream_security
 EMPTY_VTT = b"WEBVTT\n\n"
 
 
-def _send_vtt(handler, vtt_data: bytes, cache_control: str = 'no-cache'):
+def _send_vtt(handler, vtt_data: bytes, cache_control: str = 'no-cache', complete: bool = False):
     handler.send_response(200)
     handler.send_cors_headers()
     handler.send_header('Content-Type', 'text/vtt; charset=utf-8')
     handler.send_header('Content-Length', str(len(vtt_data)))
     handler.send_header('Cache-Control', cache_control)
+    handler.send_header('X-Projacktor-Subs-Complete', '1' if complete else '0')
     handler.end_headers()
     try:
         handler.wfile.write(vtt_data)
@@ -52,7 +53,7 @@ def _handle_external_sub(handler, actual_sub_source: str, cache_path: str):
                     cf.write(vtt_out)
             except Exception:
                 pass
-            _send_vtt(handler, vtt_out, 'public, max-age=86400')
+            _send_vtt(handler, vtt_out, 'public, max-age=86400', complete=True)
             return
     _send_vtt(handler, EMPTY_VTT)
 
@@ -87,7 +88,7 @@ def handle_stream_subtitles(handler, path="", query=None):
             with open(cache_path, 'rb') as f:
                 cdata = f.read()
             if b"WEBVTT" in cdata[:64] and b"-->" in cdata:
-                _send_vtt(handler, cdata, 'public, max-age=86400')
+                _send_vtt(handler, cdata, 'public, max-age=86400', complete=True)
                 return
         except Exception:
             pass
@@ -117,12 +118,13 @@ def handle_stream_subtitles(handler, path="", query=None):
 
     vtt_out, completed_full = extract_embedded_vtt(source, track_idx, start_sec, is_http)
     if vtt_out and len(vtt_out) > 10 and b"WEBVTT" in vtt_out[:64] and b"-->" in vtt_out:
-        if completed_full and start_sec == 0:
+        is_complete = completed_full and start_sec == 0
+        if is_complete:
             try:
                 with open(cache_path, 'wb') as cf:
                     cf.write(vtt_out)
             except Exception:
                 pass
-        _send_vtt(handler, vtt_out, 'public, max-age=86400' if (completed_full and start_sec == 0) else 'no-cache')
+        _send_vtt(handler, vtt_out, 'public, max-age=86400' if is_complete else 'no-cache', complete=is_complete)
     else:
         _send_vtt(handler, EMPTY_VTT)

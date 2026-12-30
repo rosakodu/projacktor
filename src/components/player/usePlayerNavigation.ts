@@ -5,6 +5,7 @@ import { getActiveDocument } from "../../runtime/activeDoc";
 import { playNavSound } from "../../runtime/navSound";
 import { AudioTrack, SubtitleTrack } from "./types";
 import { usePlayerFocusVolume } from "./usePlayerFocusVolume";
+import { MediaPrefKeys } from "./playerPrefs";
 
 function useSyncedState<T>(initial: T): [T, (val: T | ((p: T) => T)) => void, MutableRefObject<T>] {
   const [state, setState] = useState<T>(initial);
@@ -23,11 +24,13 @@ interface UsePlayerNavigationProps {
   isPlaying?: boolean | (() => boolean);
   selectedSubtitle?: number | string | null | (() => number | string | null) | RefObject<number | string | null> | { current: number | string | null };
   selectedAudio?: number; subtitleTracks: SubtitleTrack[]; audioTracks: AudioTrack[];
+  mediaPrefKeys?: MediaPrefKeys;
 }
 
 export function usePlayerNavigation({
   containerRef, videoRef, playBtnRef, subtitleMenuRef, audioMenuRef,
   isPlaying, selectedSubtitle, selectedAudio, subtitleTracks, audioTracks,
+  mediaPrefKeys,
 }: UsePlayerNavigationProps) {
   const [showControls, setControlsVisible, showControlsRef] = useSyncedState<boolean>(true);
   const controlsTimeoutRef = useRef<number | null>(null);
@@ -56,7 +59,7 @@ export function usePlayerNavigation({
     volume, volumeHudVisible, playbackRate, speedHudVisible, lastFocusedBtnRef,
     changeVolume, toggleMute, changePlaybackRate, resetPlaybackRate,
     focusControl, recordFocusTarget, getLastFocusShiftAt, revertRecentFocusShift, restoreControlsFocus,
-  } = usePlayerFocusVolume({ containerRef, videoRef, playBtnRef });
+  } = usePlayerFocusVolume({ containerRef, videoRef, playBtnRef, mediaPrefKeys });
 
   useEffect(() => {
     const container = containerRef.current;

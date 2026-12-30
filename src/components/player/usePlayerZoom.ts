@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback, useEffect, RefObject } from "react";
 import { triggerHaptic } from "../../runtime/haptics";
+import { MediaPrefKeys, loadMediaPlayerPrefs, saveMediaPlayerPrefs } from "./playerPrefs";
 
 export interface UsePlayerZoomReturn {
   zoom: number;
@@ -21,10 +22,24 @@ export interface UsePlayerZoomReturn {
 }
 
 export function usePlayerZoom(
-  videoRef: RefObject<HTMLVideoElement | null>
+  videoRef: RefObject<HTMLVideoElement | null>,
+  mediaPrefKeys?: MediaPrefKeys
 ): UsePlayerZoomReturn {
-  const [zoom, setZoom] = useState<number>(1);
-  const zoomRef = useRef<number>(1);
+  const initialZoom = loadMediaPlayerPrefs(mediaPrefKeys).zoom ?? 1;
+  const [zoom, setZoom] = useState<number>(initialZoom);
+  const zoomRef = useRef<number>(initialZoom);
+  const mediaPrefKeysRef = useRef<MediaPrefKeys | undefined>(mediaPrefKeys);
+  mediaPrefKeysRef.current = mediaPrefKeys;
+  const prefKeySig = mediaPrefKeys ? `${mediaPrefKeys.fileKey}::${mediaPrefKeys.titleKey}` : "";
+
+  useEffect(() => {
+    const saved = loadMediaPlayerPrefs(mediaPrefKeysRef.current).zoom ?? 1;
+    zoomRef.current = saved;
+    setZoom(saved);
+    if (videoRef.current) {
+      videoRef.current.style.transform = `scale(${saved.toFixed(3)})`;
+    }
+  }, [prefKeySig, videoRef]);
   const [zoomHudVisible, setZoomHudVisible] = useState<boolean>(false);
   const zoomHudTimerRef = useRef<number | null>(null);
   const zoomHudTextRef = useRef<HTMLSpanElement>(null);
@@ -49,6 +64,7 @@ export function usePlayerZoom(
   const resetZoom = useCallback(() => {
     zoomRef.current = 1.0;
     setZoom(1.0);
+    saveMediaPlayerPrefs(mediaPrefKeysRef.current, { zoom: 1.0 });
     triggerHaptic("click", "both", true);
     if (videoRef.current) {
       videoRef.current.style.transform = "scale(1)";
@@ -78,6 +94,7 @@ export function usePlayerZoom(
 
       zoomRef.current = nextZoom;
       setZoom(nextZoom);
+      saveMediaPlayerPrefs(mediaPrefKeysRef.current, { zoom: nextZoom });
 
       if (videoRef.current) {
         videoRef.current.style.transform = `scale(${nextZoom.toFixed(3)})`;
@@ -110,6 +127,7 @@ export function usePlayerZoom(
       zoomAnimFrameRef.current = null;
     }
     setZoom(zoomRef.current);
+    saveMediaPlayerPrefs(mediaPrefKeysRef.current, { zoom: zoomRef.current });
     if (zoomHudTimerRef.current !== null) {
       window.clearTimeout(zoomHudTimerRef.current);
     }

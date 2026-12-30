@@ -1,6 +1,7 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { API_BASE } from "../../api";
 import { PlayerModalProps } from "../PlayerModal";
+import { getMediaPrefKeys } from "./playerPrefs";
 import { usePlayerZoom } from "./usePlayerZoom";
 import { usePlayerProgress } from "./usePlayerProgress";
 import { usePlayerNavigation } from "./usePlayerNavigation";
@@ -146,7 +147,12 @@ export function usePlayerController({
     filePath, actualFilePath, title, initialTime, mediaInfo, torrentHash, isOnline, duration: durationRef.current,
   });
 
-  const zoomControls = usePlayerZoom(videoRef);
+  const mediaPrefKeys = useMemo(
+    () => getMediaPrefKeys(filePath, actualFilePath, title),
+    [filePath, actualFilePath, title]
+  );
+
+  const zoomControls = usePlayerZoom(videoRef, mediaPrefKeys);
   const hasStartedPlaybackRef = useRef<boolean>(false);
   const retryCountRef = useRef<number>(0);
   const selectedSubtitleRef = useRef<number | string | null>(null);
@@ -169,6 +175,7 @@ export function usePlayerController({
     selectedSubtitle: selectedSubtitleRef,
     selectedAudio: media.selectedAudio,
     subtitleTracks: media.subtitleTracks, audioTracks: media.audioTracks,
+    mediaPrefKeys,
   });
 
   const torrent = useTorrentStatus({

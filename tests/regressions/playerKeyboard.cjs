@@ -326,6 +326,7 @@ test("usePlayerFocusVolume toggles mute preserving previous volume and clamps pl
     react,
     "../../runtime/activeDoc": { getActiveDocument: () => null },
     "../../runtime/haptics": { triggerHaptic: () => {} },
+    "./playerPrefs": { loadMediaPlayerPrefs: () => ({}), saveMediaPlayerPrefs: () => {} },
   }, { window: { setTimeout: () => 1, clearTimeout: () => {} }, setTimeout: () => 1, clearTimeout: () => {} });
 
   const render = () => {
